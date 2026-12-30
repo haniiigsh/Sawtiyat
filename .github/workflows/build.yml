@@ -30,11 +30,12 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
                   multiDexEnabled true
               }
           }
+          base { archivesName = 'Sawtiyat' }
           dependencies {
               implementation 'androidx.multidex:multidex:2.0.1'
               implementation 'androidx.media3:media3-exoplayer:1.4.1'
@@ -45,11 +46,10 @@ jobs:
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp" android:height="108dp"
               android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#000000" android:pathData="M0,0h108v108h-108z"/>
-              <path android:fillColor="#4A148C" android:pathData="M54,8a46,46 0 1,0 0.1,0z"/>
-              <path android:strokeColor="#FFC94D" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M36,45a18,18 0 1,1 36,0"/>
-              <path android:strokeColor="#FFC94D" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M27,45a27,27 0 0,1 54,0"/>
-              <path android:fillColor="#FFFFFF" android:pathData="M48,45a6,6 0 0,1 12,0v19l14,3q7,2 6,9l-3,16h-25l-16,-19q-2,-7 6,-6l6,5z"/>
+              <path android:fillColor="#FF8A3D" android:pathData="M54,4a50,50 0 1,0 0.1,0z"/>
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M28,62v-8a26,26 0 0,1 52,0v8"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M22,56h12v24h-12zM74,56h12v24h-12z"/>
+              <path android:strokeColor="#10131A" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M44,62v12M54,54v28M64,62v12"/>
           </vector>
           EOF
           cat > app/src/main/res/drawable/i_audio.xml <<'EOF'
@@ -265,7 +265,7 @@ jobs:
               <application android:name="androidx.multidex.MultiDexApplication"
                   android:label="صوتيات" android:icon="@drawable/icon" android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+                  <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
                       android:configChanges="orientation|screenSize|keyboardHidden">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -297,21 +297,69 @@ jobs:
 
           public class MainActivity extends Activity {
               private static final String TYPES = ".*\\.(m3u|m3u8|mp3|m4a|aac|wav|ogg|flac|opus|amr)";
+              private static final String[] ASSETS = {"anis.m3u", "fox.m3u"};
               private AudioPlayer audio;
-              private LinearLayout box;
+              private GridView grid;
+              private TextView empty;
+              private final Button[] tabs = new Button[3];
+              private final List<File> files = new ArrayList<>();
+              private int tab;
 
               @Override
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
                   audio = new AudioPlayer(this);
-                  ScrollView scroll = new ScrollView(this);
-                  scroll.setBackgroundColor(0xFF141821);
-                  box = new LinearLayout(this);
-                  box.setOrientation(LinearLayout.VERTICAL);
-                  box.setPadding(dp(16), dp(16), dp(16), dp(16));
-                  scroll.addView(box);
-                  setContentView(scroll);
-                  refresh();
+                  LinearLayout root = new LinearLayout(this);
+                  root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  root.setBackgroundColor(0xFF10131A);
+                  root.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+                  LinearLayout side = new LinearLayout(this);
+                  side.setOrientation(LinearLayout.VERTICAL);
+                  ScrollView sideScroll = new ScrollView(this);
+                  sideScroll.addView(side);
+                  root.addView(sideScroll, dp(180), -1);
+                  TextView title = new TextView(this);
+                  title.setText("صوتيات");
+                  title.setTextSize(26);
+                  title.setTextColor(0xFFFF8A3D);
+                  title.setGravity(Gravity.CENTER);
+                  side.addView(title, -1, dp(52));
+                  tabs[0] = button(side, "🎧 أنيس FM", () -> show(0));
+                  tabs[1] = button(side, "🎧 فوكس FM", () -> show(1));
+                  tabs[2] = button(side, "📁 ملفاتي", () -> show(2));
+                  button(side, "➕ من الملفات", this::pick);
+                  button(side, "🔗 من رابط", this::askLink);
+                  button(side, "🔑 التوكن", this::chooseToken);
+
+                  FrameLayout right = new FrameLayout(this);
+                  root.addView(right, new LinearLayout.LayoutParams(0, -1, 1));
+                  grid = new GridView(this);
+                  grid.setNumColumns(GridView.AUTO_FIT);
+                  grid.setColumnWidth(dp(130));
+                  grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+                  grid.setHorizontalSpacing(dp(10));
+                  grid.setVerticalSpacing(dp(10));
+                  grid.setPadding(dp(12), 0, dp(4), 0);
+                  StateListDrawable mark = new StateListDrawable();
+                  mark.addState(new int[]{android.R.attr.state_focused}, shape(0xFF3D6FD9));
+                  mark.addState(new int[]{android.R.attr.state_pressed}, shape(0xFF3D6FD9));
+                  mark.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
+                  grid.setSelector(mark);
+                  right.addView(grid);
+                  empty = new TextView(this);
+                  empty.setText("ماكو صوتيات بعد، ضيف من الملفات أو من رابط");
+                  empty.setTextColor(0xFF9AA3B2);
+                  empty.setGravity(Gravity.CENTER);
+                  right.addView(empty);
+                  setContentView(root);
+                  show(state == null ? 0 : state.getInt("tab"));
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle out) {
+                  super.onSaveInstanceState(out);
+                  out.putInt("tab", tab);
               }
 
               @Override
@@ -349,54 +397,137 @@ jobs:
               private Drawable shape(int color) {
                   GradientDrawable g = new GradientDrawable();
                   g.setColor(color);
-                  g.setCornerRadius(dp(24));
+                  g.setCornerRadius(dp(18));
                   return g;
               }
 
-              // The focused colour lets a remote control show where it is.
-              private Button add(String text, Runnable run) {
-                  Button b = new Button(this);
-                  b.setText(text);
-                  b.setAllCaps(false);
-                  b.setTextSize(17);
-                  b.setTextColor(Color.WHITE);
+              private Drawable states(int normal) {
                   StateListDrawable look = new StateListDrawable();
                   look.addState(new int[]{android.R.attr.state_focused}, shape(0xFF3D6FD9));
                   look.addState(new int[]{android.R.attr.state_pressed}, shape(0xFF3D6FD9));
-                  look.addState(new int[]{}, shape(0xFF262B36));
-                  b.setBackground(look);
+                  look.addState(new int[]{}, shape(normal));
+                  return look;
+              }
+
+              private Button button(LinearLayout into, String text, Runnable run) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  b.setAllCaps(false);
+                  b.setTextSize(16);
+                  b.setTextColor(Color.WHITE);
+                  b.setBackground(states(0xFF262B36));
                   b.setOnClickListener(v -> run.run());
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(58));
-                  lp.setMargins(0, dp(5), 0, dp(5));
-                  box.addView(b, lp);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
+                  lp.setMargins(0, dp(4), 0, dp(4));
+                  into.addView(b, lp);
                   return b;
               }
 
-              private void refresh() {
-                  box.removeAllViews();
-                  add("🎧 أنيس FM", () -> bundled("anis.m3u", "أنيس FM")).requestFocus();
-                  add("🎧 فوكس FM", () -> bundled("fox.m3u", "فوكس FM"));
-                  add("➕ إضافة من الملفات", this::pick);
-                  add("🔗 إضافة من رابط", this::askLink);
-                  File[] files = folder().listFiles();
-                  if (files == null) return;
-                  for (File f : files)
-                      add(f.getName(), () -> open(f)).setOnLongClickListener(v -> {
-                          new AlertDialog.Builder(this).setTitle("حذف " + f.getName() + "؟")
-                                  .setPositiveButton("حذف", (d, w) -> {
-                                      f.delete();
-                                      refresh();
-                                  }).setNegativeButton("إلغاء", null).show();
-                          return true;
-                      });
+              private String token(int list) {
+                  return getPreferences(MODE_PRIVATE).getString("token:" + ASSETS[list], "");
               }
 
-              private void bundled(String asset, String title) {
-                  try {
-                      audio.list(title, AudioPlayer.parse(getAssets().open(asset)));
-                  } catch (IOException e) {
-                      toast("ما كدرت أقرأ القائمة");
+              private void chooseToken() {
+                  new AlertDialog.Builder(this).setTitle("التوكن")
+                          .setItems(new String[]{"توكن أنيس", "توكن فوكس"}, (d, i) -> askToken(i)).show();
+              }
+
+              private void askToken(int list) {
+                  EditText input = new EditText(this);
+                  input.setHint("الصق التوكن هنا");
+                  input.setSingleLine(true);
+                  input.setText(token(list));
+                  new AlertDialog.Builder(this).setTitle(list == 0 ? "توكن أنيس" : "توكن فوكس").setView(input)
+                          .setPositiveButton("حفظ", (d, w) -> {
+                              getPreferences(MODE_PRIVATE).edit()
+                                      .putString("token:" + ASSETS[list], input.getText().toString().trim()).apply();
+                              show(list);
+                          })
+                          .setNegativeButton("إلغاء", null).show();
+              }
+
+              private void addToken(AudioPlayer.Item it, String token) {
+                  if (token.isEmpty()) return;
+                  String t = Uri.encode(token);
+                  if (it.url.matches(".*[?&]token=.*"))
+                      it.url = it.url.replaceAll("([?&]token=)[^&]*", "$1" + java.util.regex.Matcher.quoteReplacement(t));
+                  else it.url += (it.url.contains("?") ? "&" : "?") + "token=" + t;
+              }
+
+              private void show(int which) {
+                  tab = which;
+                  for (int i = 0; i < tabs.length; i++) tabs[i].setBackground(states(i == tab ? 0xFFB4561D : 0xFF262B36));
+                  files.clear();
+                  List<AudioPlayer.Item> items = new ArrayList<>();
+                  if (tab < 2) {
+                      try {
+                          items = AudioPlayer.parse(getAssets().open(ASSETS[tab]));
+                      } catch (IOException e) {
+                          toast("ما كدرت أقرأ القائمة");
+                      }
+                  } else {
+                      File[] all = folder().listFiles();
+                      if (all != null) for (File f : all) {
+                          AudioPlayer.Item it = new AudioPlayer.Item();
+                          it.name = f.getName().replaceAll("\\.[^.]+$", "");
+                          items.add(it);
+                          files.add(f);
+                      }
                   }
+                  fill(items, tab < 2);
+                  empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+              }
+
+              // bundled: the tiles are channels; otherwise they are the user's files
+              private void fill(List<AudioPlayer.Item> items, boolean bundled) {
+                  final int list = tab;
+                  grid.setAdapter(new ArrayAdapter<AudioPlayer.Item>(this, 0, items) {
+                      @Override
+                      public View getView(int i, View old, ViewGroup parent) {
+                          LinearLayout tile = new LinearLayout(MainActivity.this);
+                          tile.setOrientation(LinearLayout.VERTICAL);
+                          tile.setGravity(Gravity.CENTER);
+                          tile.setPadding(dp(8), dp(10), dp(8), dp(10));
+                          ImageView img = new ImageView(MainActivity.this);
+                          tile.addView(img, dp(72), dp(72));
+                          audio.logo(img, getItem(i));
+                          TextView name = new TextView(MainActivity.this);
+                          name.setText(getItem(i).name);
+                          name.setTextColor(Color.WHITE);
+                          name.setGravity(Gravity.CENTER);
+                          name.setSingleLine(true);
+                          tile.addView(name, -1, -2);
+                          return tile;
+                      }
+                  });
+                  grid.setOnItemClickListener((p, v, i, id) -> {
+                      if (!bundled) {
+                          open(files.get(i));
+                          return;
+                      }
+                      if (list == 0 && token(0).isEmpty()) {
+                          askToken(0);
+                          return;
+                      }
+                      AudioPlayer.Item it = items.get(i);
+                      AudioPlayer.Item one = new AudioPlayer.Item();
+                      one.name = it.name;
+                      one.url = it.url;
+                      one.logo = it.logo;
+                      one.agent = it.agent;
+                      addToken(one, token(list));
+                      audio.play(one);
+                  });
+                  grid.setOnItemLongClickListener((p, v, i, id) -> {
+                      if (bundled) return false;
+                      File f = files.get(i);
+                      new AlertDialog.Builder(this).setTitle("حذف " + f.getName() + "؟")
+                              .setPositiveButton("حذف", (d, w) -> {
+                                  f.delete();
+                                  show(2);
+                              }).setNegativeButton("إلغاء", null).show();
+                      return true;
+                  });
               }
 
               private void open(File f) {
@@ -451,7 +582,7 @@ jobs:
                   } catch (IOException e) {
                       toast("ما كدرت أضيف الملف");
                   }
-                  refresh();
+                  showFiles();
               }
 
               private static void copy(InputStream in, File to) throws IOException {
@@ -498,7 +629,7 @@ jobs:
                               try (InputStream in = u.getInputStream()) {
                                   copy(in, target);
                               }
-                              runOnUiThread(this::refresh);
+                              runOnUiThread(this::showFiles);
                           } catch (IOException e) {
                               runOnUiThread(() -> toast("ما كدرت أنزّل القائمة"));
                           }
@@ -511,7 +642,11 @@ jobs:
                   } catch (IOException e) {
                       toast("ما كدرت أحفظ الرابط");
                   }
-                  refresh();
+                  showFiles();
+              }
+
+              private void showFiles() {
+                  show(2);
               }
           }
           EOF
@@ -607,7 +742,7 @@ jobs:
                   return Math.round(v * app.getResources().getDisplayMetrics().density);
               }
 
-              private void logo(ImageView view, Item it) {
+              void logo(ImageView view, Item it) {
                   String id = it.logo.isEmpty() ? it.name : it.logo;
                   view.setTag(it.logo);
                   Bitmap cached = logos.get(id);
@@ -1451,4 +1586,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Sawtiyat
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/Sawtiyat-debug.apk
