@@ -16,6 +16,12 @@ jobs:
         run: |
           mkdir -p app/src/main/java/com/my/sawtiyat app/src/main/res/drawable app/src/main/assets
           echo 'android.useAndroidX=true' > gradle.properties
+          curl -fsSL -o app/src/main/assets/almarai.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/almarai/Almarai-Regular.ttf || true
+          curl -fsSL -o app/src/main/assets/tajawal.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/Tajawal-Medium.ttf || true
+          curl -fsSL -o app/src/main/assets/cairo.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/plex.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic/IBMPlexSansArabic-Medium.ttf || true
+          curl -fsSL -o app/src/main/assets/changa.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/changa/Changa%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/reemkufi.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/reemkufi/ReemKufi%5Bwght%5D.ttf || true
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -30,8 +36,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 2
-                  versionName '1.1'
+                  versionCode 4
+                  versionName '1.3'
                   multiDexEnabled true
               }
           }
@@ -284,6 +290,7 @@ jobs:
           import android.content.Intent;
           import android.database.Cursor;
           import android.graphics.Color;
+          import android.graphics.Typeface;
           import android.graphics.drawable.*;
           import android.net.Uri;
           import android.os.Bundle;
@@ -299,7 +306,7 @@ jobs:
               private static final String TYPES = ".*\\.(m3u|m3u8|mp3|m4a|aac|wav|ogg|flac|opus|amr)";
               private static final String[] ASSETS = {"anis.m3u", "fox.m3u"};
               private AudioPlayer audio;
-              private GridView grid;
+              private ListView list;
               private TextView empty;
               private final Button[] tabs = new Button[3];
               private final List<File> files = new ArrayList<>();
@@ -309,49 +316,63 @@ jobs:
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
                   audio = new AudioPlayer(this);
+                  Typeface font = AudioPlayer.font(this);
                   LinearLayout root = new LinearLayout(this);
-                  root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                  root.setBackgroundColor(0xFF10131A);
-                  root.setPadding(dp(12), dp(12), dp(12), dp(12));
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(0xFF0D1017);
+                  root.setPadding(dp(8), dp(8), dp(8), dp(8));
 
-                  LinearLayout side = new LinearLayout(this);
-                  side.setOrientation(LinearLayout.VERTICAL);
-                  ScrollView sideScroll = new ScrollView(this);
-                  sideScroll.addView(side);
-                  root.addView(sideScroll, dp(180), -1);
-                  TextView title = new TextView(this);
-                  title.setText("صوتيات");
-                  title.setTextSize(26);
-                  title.setTextColor(0xFFFF8A3D);
-                  title.setGravity(Gravity.CENTER);
-                  side.addView(title, -1, dp(52));
-                  tabs[0] = button(side, "🎧 أنيس FM", () -> show(0));
-                  tabs[1] = button(side, "🎧 فوكس FM", () -> show(1));
-                  tabs[2] = button(side, "📁 ملفاتي", () -> show(2));
-                  button(side, "➕ من الملفات", this::pick);
-                  button(side, "🔗 من رابط", this::askLink);
-                  button(side, "🔑 التوكن", this::chooseToken);
+                  LinearLayout content = new LinearLayout(this);
+                  content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
-                  FrameLayout right = new FrameLayout(this);
-                  root.addView(right, new LinearLayout.LayoutParams(0, -1, 1));
-                  grid = new GridView(this);
-                  grid.setNumColumns(GridView.AUTO_FIT);
-                  grid.setColumnWidth(dp(130));
-                  grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-                  grid.setHorizontalSpacing(dp(10));
-                  grid.setVerticalSpacing(dp(10));
-                  grid.setPadding(dp(12), 0, dp(4), 0);
+                  FrameLayout side = new FrameLayout(this);
+                  side.setBackground(shape(0xFF151A23));
+                  content.addView(side, new LinearLayout.LayoutParams(0, -1, 2));
+                  list = new ListView(this);
+                  list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+                  list.setDivider(new ColorDrawable(0xFF232A36));
+                  list.setDividerHeight(1);
                   StateListDrawable mark = new StateListDrawable();
-                  mark.addState(new int[]{android.R.attr.state_focused}, shape(0xFF3D6FD9));
-                  mark.addState(new int[]{android.R.attr.state_pressed}, shape(0xFF3D6FD9));
+                  mark.addState(new int[]{android.R.attr.state_focused}, new ColorDrawable(0x553D6FD9));
                   mark.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
-                  grid.setSelector(mark);
-                  right.addView(grid);
+                  list.setSelector(mark);
+                  list.setDrawSelectorOnTop(true);
+                  side.addView(list);
                   empty = new TextView(this);
-                  empty.setText("ماكو صوتيات بعد، ضيف من الملفات أو من رابط");
+                  empty.setText("ماكو صوتيات بعد\nضيف من الملفات أو من رابط");
+                  empty.setTypeface(font);
                   empty.setTextColor(0xFF9AA3B2);
                   empty.setGravity(Gravity.CENTER);
-                  right.addView(empty);
+                  side.addView(empty);
+
+                  FrameLayout center = new FrameLayout(this);
+                  LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -1, 3);
+                  cp.setMargins(0, 0, dp(8), 0);
+                  cp.setMarginStart(dp(8));
+                  content.addView(center, cp);
+                  TextView hint = new TextView(this);
+                  hint.setText("🎧\nاختار صوتية من القائمة");
+                  hint.setTypeface(font);
+                  hint.setTextSize(20);
+                  hint.setTextColor(0xFF9AA3B2);
+                  hint.setGravity(Gravity.CENTER);
+                  hint.setBackground(shape(0xFF151A23));
+                  center.addView(hint);
+                  FrameLayout host = new FrameLayout(this);
+                  center.addView(host);
+                  audio.host = host;
+
+                  LinearLayout bar = new LinearLayout(this);
+                  bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  root.addView(bar, -1, -2);
+                  tabs[0] = button(bar, "أنيس FM", () -> show(0));
+                  tabs[1] = button(bar, "فوكس FM", () -> show(1));
+                  tabs[2] = button(bar, "ملفاتي", () -> show(2));
+                  button(bar, "＋ ملف", this::pick);
+                  button(bar, "＋ رابط", this::askLink);
+                  button(bar, "التوكن", this::chooseToken);
+                  button(bar, "الخط", this::chooseFont);
                   setContentView(root);
                   show(state == null ? 0 : state.getInt("tab"));
               }
@@ -413,14 +434,27 @@ jobs:
                   Button b = new Button(this);
                   b.setText(text);
                   b.setAllCaps(false);
-                  b.setTextSize(16);
+                  b.setTextSize(14);
+                  b.setTypeface(AudioPlayer.font(this));
+                  b.setSingleLine(true);
                   b.setTextColor(Color.WHITE);
                   b.setBackground(states(0xFF262B36));
                   b.setOnClickListener(v -> run.run());
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
-                  lp.setMargins(0, dp(4), 0, dp(4));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+                  lp.setMargins(dp(3), dp(8), dp(3), 0);
                   into.addView(b, lp);
                   return b;
+              }
+
+              private void chooseFont() {
+                  String[] names = {"Almarai", "Tajawal", "Cairo", "IBM Plex Arabic", "Changa", "Reem Kufi"};
+                  String[] fileNames = {"almarai", "tajawal", "cairo", "plex", "changa", "reemkufi"};
+                  new AlertDialog.Builder(this).setTitle("اختار الخط")
+                          .setItems(names, (d, i) -> {
+                              AudioPlayer.chooseFont(this, fileNames[i]);
+                              AudioPlayer.stop();
+                              recreate();
+                          }).show();
               }
 
               private String token(int list) {
@@ -480,45 +514,54 @@ jobs:
 
               // bundled: the tiles are channels; otherwise they are the user's files
               private void fill(List<AudioPlayer.Item> items, boolean bundled) {
-                  final int list = tab;
-                  grid.setAdapter(new ArrayAdapter<AudioPlayer.Item>(this, 0, items) {
+                  final int which = tab;
+                  list.setAdapter(new ArrayAdapter<AudioPlayer.Item>(this, 0, items) {
                       @Override
                       public View getView(int i, View old, ViewGroup parent) {
-                          LinearLayout tile = new LinearLayout(MainActivity.this);
-                          tile.setOrientation(LinearLayout.VERTICAL);
-                          tile.setGravity(Gravity.CENTER);
-                          tile.setPadding(dp(8), dp(10), dp(8), dp(10));
+                          LinearLayout row = new LinearLayout(MainActivity.this);
+                          row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                          row.setGravity(Gravity.CENTER_VERTICAL);
+                          row.setPadding(dp(12), dp(8), dp(12), dp(8));
+                          StateListDrawable back = new StateListDrawable();
+                          back.addState(new int[]{android.R.attr.state_activated}, new ColorDrawable(0xFF2A4C8F));
+                          back.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
+                          row.setBackground(back);
                           ImageView img = new ImageView(MainActivity.this);
-                          tile.addView(img, dp(72), dp(72));
+                          row.addView(img, dp(44), dp(44));
                           audio.logo(img, getItem(i));
                           TextView name = new TextView(MainActivity.this);
                           name.setText(getItem(i).name);
+                          name.setTypeface(AudioPlayer.font(MainActivity.this));
+                          name.setTextSize(17);
                           name.setTextColor(Color.WHITE);
-                          name.setGravity(Gravity.CENTER);
                           name.setSingleLine(true);
-                          tile.addView(name, -1, -2);
-                          return tile;
+                          name.setPadding(dp(12), 0, dp(12), 0);
+                          row.addView(name);
+                          return row;
                       }
                   });
-                  grid.setOnItemClickListener((p, v, i, id) -> {
+                  for (int i = 0; i < items.size(); i++)
+                      if (items.get(i).name.equals(AudioPlayer.playingName())) list.setItemChecked(i, true);
+                  list.setOnItemClickListener((p, v, i, id) -> {
                       if (!bundled) {
                           open(files.get(i));
                           return;
                       }
-                      if (list == 0 && token(0).isEmpty()) {
+                      if (which == 0 && token(0).isEmpty()) {
                           askToken(0);
                           return;
                       }
+                      this.list.setItemChecked(i, true);
                       AudioPlayer.Item it = items.get(i);
                       AudioPlayer.Item one = new AudioPlayer.Item();
                       one.name = it.name;
                       one.url = it.url;
                       one.logo = it.logo;
                       one.agent = it.agent;
-                      addToken(one, token(list));
+                      addToken(one, token(which));
                       audio.play(one);
                   });
-                  grid.setOnItemLongClickListener((p, v, i, id) -> {
+                  list.setOnItemLongClickListener((p, v, i, id) -> {
                       if (bundled) return false;
                       File f = files.get(i);
                       new AlertDialog.Builder(this).setTitle("حذف " + f.getName() + "؟")
@@ -692,7 +735,9 @@ jobs:
               private static Item playing;
               private static String status = "";
               private static TextView stateView;
-              private static AlertDialog open;
+              private static View open;
+              ViewGroup host;
+              private static Typeface face;
               private static View bubble;
               private static Context ctx;
               private static AudioPlayer ui;
@@ -738,6 +783,27 @@ jobs:
                   return out;
               }
 
+              static Typeface font(Context c) {
+                  if (face == null) {
+                      try {
+                          face = Typeface.createFromAsset(c.getAssets(),
+                                  c.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("font", "almarai") + ".ttf");
+                      } catch (Exception e) {
+                          face = Typeface.DEFAULT;
+                      }
+                  }
+                  return face;
+              }
+
+              static void chooseFont(Context c, String file) {
+                  c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putString("font", file).apply();
+                  face = null;
+              }
+
+              static String playingName() {
+                  return playing == null ? "" : playing.name;
+              }
+
               private int dp(int v) {
                   return Math.round(v * app.getResources().getDisplayMetrics().density);
               }
@@ -755,6 +821,12 @@ jobs:
                   Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                   String low = it.name.toLowerCase(Locale.US);
                   boolean anis = low.startsWith("anis"), fox = low.startsWith("fox");
+                  if (anis || fox) {
+                      brand(c, p, it.name, anis);
+                      view.setImageBitmap(b);
+                      logos.put(id, b);
+                      return;
+                  }
                   String tag = anis ? it.name.substring(4).trim() : fox ? it.name.replaceFirst("(?i)^fox( fm)?", "").trim() : "";
                   float hue = anis ? 215 : fox ? 22 : Math.abs(it.name.hashCode() % 360), mid = dp(48);
                   p.setShader(new LinearGradient(0, 0, dp(96), dp(96), Color.HSVToColor(new float[]{hue, 0.65f, 0.85f}),
@@ -800,6 +872,42 @@ jobs:
                   });
               }
 
+              // drawn on a 320 x 320 sheet and scaled to the bitmap
+              private void brand(Canvas c, Paint p, String name, boolean anis) {
+                  c.scale(c.getWidth() / 320f, c.getHeight() / 320f);
+                  p.setShader(new LinearGradient(0, 0, 320, 320, anis ? 0xFF3A8DFF : 0xFFFF8A3D,
+                          anis ? 0xFF14245C : 0xFF7A1F0A, Shader.TileMode.CLAMP));
+                  c.drawCircle(160, 160, 150, p);
+                  p.setShader(null);
+                  p.setStyle(Paint.Style.STROKE);
+                  p.setStrokeCap(Paint.Cap.ROUND);
+                  p.setColor(anis ? 0xFFFFC94D : Color.WHITE);
+                  p.setStrokeWidth(5);
+                  c.drawCircle(160, 160, 138, p);
+                  p.setColor(Color.WHITE);
+                  p.setStrokeWidth(16);
+                  c.drawArc(new RectF(85, 63, 235, 213), 180, 180, false, p);
+                  c.drawLine(85, 138, 85, 160, p);
+                  c.drawLine(235, 138, 235, 160, p);
+                  p.setColor(anis ? 0xFFFFC94D : 0xFF1A1A1A);
+                  p.setStrokeWidth(8);
+                  int[] half = {9, 25, 41, 25, 9};
+                  for (int i = 0; i < 5; i++) c.drawLine(124 + 18 * i, 171 - half[i], 124 + 18 * i, 171 + half[i], p);
+                  p.setStyle(Paint.Style.FILL);
+                  p.setColor(Color.WHITE);
+                  c.drawRoundRect(new RectF(68, 140, 104, 206), 16, 16, p);
+                  c.drawRoundRect(new RectF(216, 140, 252, 206), 16, 16, p);
+                  p.setTextAlign(Paint.Align.CENTER);
+                  p.setTypeface(Typeface.DEFAULT_BOLD);
+                  p.setTextSize(44);
+                  c.drawText(anis ? "ANIS" : "FOX", 160, 254, p);
+                  String under = name.replaceFirst("(?i)^(anis|fox fm|fox)", "").trim().toUpperCase(Locale.US);
+                  p.setColor(anis ? 0xFFFFC94D : Color.WHITE);
+                  p.setTextSize(26);
+                  while (p.measureText(under) > 170 && p.getTextSize() > 14) p.setTextSize(p.getTextSize() - 1);
+                  c.drawText(under.isEmpty() ? "FM" : under, 160, 284, p);
+              }
+
               void list(String title, List<Item> items) {
                   ArrayAdapter<Item> adapter = new ArrayAdapter<Item>(app, 0, items) {
                       @Override
@@ -832,6 +940,7 @@ jobs:
                   Button b = new Button(app);
                   b.setText(text);
                   b.setAllCaps(false);
+                  b.setTypeface(font(app));
                   b.setTextColor(Color.WHITE);
                   android.graphics.drawable.StateListDrawable look = new android.graphics.drawable.StateListDrawable();
                   look.addState(new int[]{android.R.attr.state_focused}, round(0xFF3D6FD9, 24));
@@ -943,7 +1052,7 @@ jobs:
                 }
 
                 private void show() {
-                  if (open != null || player == null) return;
+                  if (player == null || host == null || (open != null && open.getParent() == host)) return;
                   final Delay d0 = delay;
                   LinearLayout box = new LinearLayout(app);
                   box.setOrientation(LinearLayout.VERTICAL);
@@ -952,24 +1061,26 @@ jobs:
                   box.setBackground(round(0xFF141821, 24));
                   TextView name = new TextView(app);
                   name.setText(playing.name);
-                  name.setTextSize(20);
+                  name.setTextSize(22);
+                  name.setTypeface(font(app));
                   name.setTextColor(Color.WHITE);
                   name.setGravity(Gravity.CENTER);
                   name.setPadding(0, dp(4), 0, dp(10));
                   box.addView(name);
                   ImageView img = new ImageView(app);
-                  box.addView(img, -1, dp(96));
+                  box.addView(img, -1, dp(72));
                   logo(img, playing);
                   TextView state = new TextView(app);
                   state.setGravity(Gravity.CENTER);
                   state.setTextColor(0xFFFFC94D);
                   state.setPadding(0, dp(8), 0, dp(8));
                   state.setText(status);
+                  state.setTypeface(font(app));
                   stateView = state;
                   box.addView(state);
 
                   // The last 15 seconds of real sound; a red line means nothing arrived.
-                  box.addView(new Scope(app, d0), -1, dp(110));
+                  box.addView(new Scope(app, d0), -1, dp(90));
 
                   LinearLayout a = row(box);
                   button(a, "-10 ث", () -> { d0.shift(10); state.setText(label()); });
@@ -1002,32 +1113,15 @@ jobs:
                   finger.setOnClickListener(v -> sync(state, finger, waves));
                   TextView hint = new TextView(app);
                   hint.setText("اضغط البصمة للمزامنة");
+                  hint.setTypeface(font(app));
                   hint.setTextColor(0xFF9AA3B2);
                   hint.setGravity(Gravity.CENTER);
                   box.addView(hint);
                   button(row(box), "خيارات المشغّل العائم", this::options);
 
-                  ScrollView scroll = new ScrollView(app);
-                  scroll.addView(box);
-                  final AlertDialog dialog = new AlertDialog.Builder(app).setView(scroll)
-                          .setNegativeButton("تصغير", null)
-                          .setNeutralButton("إطفاء", (x, w) -> stop())
-                          .setPositiveButton("المشغّل العائم", null).create();
-                  dialog.setCanceledOnTouchOutside(false);
-                  dialog.setOnDismissListener(x -> {
-                      if (open != dialog) return;
-                      open = null;
-                      stateView = null;
-                      listening = false;
-                      if (player != null && front && !overlayAllowed())
-                          Toast.makeText(app, "الصوت مستمر، اختار نفس الصوتية حتى ترجع لها", Toast.LENGTH_LONG).show();
-                      update();
-                  });
-                  open = dialog;
-                  dialog.show();
-                  dialog.getWindow().setBackgroundDrawable(round(0xFF141821, 24));
-                  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                      if (overlayAllowed()) dialog.dismiss();
+                  LinearLayout last = row(box);
+                  button(last, "المشغّل العائم", () -> {
+                      if (overlayAllowed()) app.moveTaskToBack(true);
                       else try {
                           app.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                   Uri.parse("package:" + app.getPackageName())));
@@ -1035,8 +1129,16 @@ jobs:
                           Toast.makeText(app, "هالشاشة ما تدعم المشغّل العائم", Toast.LENGTH_LONG).show();
                       }
                   });
+                  button(last, "إطفاء", AudioPlayer::stop);
+                  box.setBackground(round(0xFF151A23, 18));
+                  ScrollView scroll = new ScrollView(app);
+                  scroll.setFillViewport(true);
+                  scroll.addView(box);
+                  host.removeAllViews();
+                  host.addView(scroll);
+                  open = scroll;
                   update();
-                }
+              }
 
               private static String label() {
                   if (delay == null) return "";
@@ -1053,12 +1155,9 @@ jobs:
               private static void release() {
                   listening = false;
                   removeBubble();
-                  AlertDialog dialog = open;
+                  if (open != null && open.getParent() != null) ((ViewGroup) open.getParent()).removeView(open);
                   open = null;
                   stateView = null;
-                  if (dialog != null && dialog.isShowing()) {
-                      try { dialog.dismiss(); } catch (Exception ignored) { }
-                  }
                   if (player != null) player.release();
                   player = null;
                   delay = null;
@@ -1072,8 +1171,8 @@ jobs:
 
               // The screen is closing; the sound keeps going.
               void detach() {
-                  if (open != null) open.dismiss();
                   open = null;
+                  host = null;
                   stateView = null;
                   listening = false;
               }
@@ -1081,10 +1180,7 @@ jobs:
               void front(boolean on) {
                   front = on;
                   ui = this;
-                  if (on && openOnStart) {
-                      openOnStart = false;
-                      show();
-                  }
+                  if (on) show();
                   update();
               }
 
