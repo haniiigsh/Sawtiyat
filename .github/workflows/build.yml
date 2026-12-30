@@ -22,6 +22,17 @@ jobs:
           curl -fsSL -o app/src/main/assets/plex.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic/IBMPlexSansArabic-Medium.ttf || true
           curl -fsSL -o app/src/main/assets/changa.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/changa/Changa%5Bwght%5D.ttf || true
           curl -fsSL -o app/src/main/assets/reemkufi.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/reemkufi/ReemKufi%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/amiri.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Regular.ttf || true
+          curl -fsSL -o app/src/main/assets/lalezar.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/lalezar/Lalezar-Regular.ttf || true
+          curl -fsSL -o app/src/main/assets/elmessiri.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/harmattan.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/harmattan/Harmattan-Regular.ttf || true
+          curl -fsSL -o app/src/main/assets/markazi.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/markazitext/MarkaziText%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/lemonada.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/lemonada/Lemonada%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/mada.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/mada/Mada%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/rubik.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/Rubik%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/notokufi.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/readex.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/readexpro/ReadexPro%5BHEXP%2Cwght%5D.ttf || true
+          curl -fsSL -o app/src/main/assets/marhey.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/marhey/Marhey%5Bwght%5D.ttf || true
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -36,14 +47,15 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 6
-                  versionName '2.0'
+                  versionCode 8
+                  versionName '2.2'
                   multiDexEnabled true
               }
           }
           base { archivesName = 'Sawtiyat' }
           dependencies {
               implementation 'androidx.multidex:multidex:2.0.1'
+              implementation 'com.google.zxing:core:3.5.3'
               implementation 'androidx.media3:media3-exoplayer:1.4.1'
               implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
           }
@@ -299,6 +311,8 @@ jobs:
 
               static int tint(int alpha) { return (accent & 0x00FFFFFF) | (alpha << 24); }
 
+              static int shade(int color, int alpha) { return (color & 0x00FFFFFF) | (alpha << 24); }
+
               static void repaint(View v) {
                   v.invalidate();
                   if (v instanceof ViewGroup)
@@ -321,7 +335,19 @@ jobs:
               static final class Glass extends Base {
                   private final float one, radius;
 
-                  Glass(Context c, int r) {
+                  private boolean glow;
+                  
+                  Glass glowing() {
+                      glow = true;
+                      return this;
+                  }
+                  
+                  Glass(Context c, int r) { this(c, r, 0); }
+
+                  private final int fixed;
+
+                  Glass(Context c, int r, int color) {
+                      fixed = color;
                       one = c.getResources().getDisplayMetrics().density;
                       radius = r * one;
                   }
@@ -349,25 +375,60 @@ jobs:
                           if (s == android.R.attr.state_activated) on = true;
                       }
                       p.setStyle(Paint.Style.FILL);
-                      p.setColor(on ? tint(0x40) : focus ? tint(0x26) : 0x12FFFFFF);
+                      final int col = fixed != 0 ? fixed : accent;
+                      p.setColor(on ? shade(col, 0x40) : focus ? shade(col, 0x26) : 0x12FFFFFF);
                       c.drawRoundRect(new RectF(getBounds()), radius, radius, p);
-                      if (focus) {
-                          ring(c, 3, 6, tint(0x40));
-                          ring(c, 1, 2, accent);
-                      } else ring(c, 0.5f, 1, on ? tint(0x99) : 0x22FFFFFF);
+                      if (focus || (glow && on)) {
+                          ring(c, 3, 6, shade(col, 0x40));
+                          ring(c, 1, 2, col);
+                      } else ring(c, 0.5f, 1, on ? shade(col, 0x99) : 0x22FFFFFF);
                   }
               }
 
               static final class Ambient extends Base {
+                  private final int fixed;
+
+                  Ambient() { fixed = 0; }
+
+                  Ambient(int color) { fixed = color; }
+
                   @Override public void draw(Canvas c) {
                       Rect b = getBounds();
                       c.drawColor(0xFF0B0F19);
                       p.setShader(new RadialGradient(b.width() * 0.3f, b.height() * 0.35f, Math.max(1, b.width() * 0.6f),
-                              tint(0x45), tint(0), Shader.TileMode.CLAMP));
+                              shade(fixed != 0 ? fixed : accent, 0x45), shade(fixed != 0 ? fixed : accent, 0), Shader.TileMode.CLAMP));
                       c.drawRect(b, p);
                   }
               }
 
+              static final class Badge extends Base {
+                  private final String text;
+              
+                  Badge(String name) {
+                      String n = name.toLowerCase(java.util.Locale.US);
+                      text = n.startsWith("anis") ? "ANIS" : n.startsWith("fox") ? "FOX" : "FM";
+                  }
+              
+                  @Override public void draw(Canvas c) {
+                      Rect b = getBounds();
+                      float x = b.exactCenterX(), y = b.exactCenterY(), r = b.width() / 2f;
+                      p.setStyle(Paint.Style.FILL);
+                      p.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, accent, 0xFF111A33, Shader.TileMode.CLAMP));
+                      c.drawCircle(x, y, r, p);
+                      p.setShader(null);
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setStrokeWidth(r / 15);
+                      p.setColor(0x88FFFFFF);
+                      c.drawCircle(x, y, r - r / 30, p);
+                      p.setStyle(Paint.Style.FILL);
+                      p.setColor(0xFFFFFFFF);
+                      p.setTextSize(r * 0.48f);
+                      p.setTypeface(Typeface.DEFAULT_BOLD);
+                      p.setTextAlign(Paint.Align.CENTER);
+                      c.drawText(text, x, y + r * 0.17f, p);
+                  }
+              }
+              
               static final class Halo extends Base {
                   @Override public void draw(Canvas c) {
                       Rect b = getBounds();
@@ -400,6 +461,109 @@ jobs:
               }
           }
           EOF
+          cat > app/src/main/java/com/my/sawtiyat/Remote.java <<'EOF'
+          package com.my.sawtiyat;
+
+          import android.graphics.Bitmap;
+          import android.net.Uri;
+          import java.io.*;
+          import java.net.*;
+          import java.util.*;
+
+          // A small web page on the TV that the phone opens over the same Wi-Fi.
+          final class Remote {
+              static MainActivity screen;
+              private static ServerSocket server;
+              private static final String KEY = UUID.randomUUID().toString().substring(0, 8);
+
+              static String start() {
+                  String ip = address();
+                  if (ip == null) return null;
+                  try {
+                      if (server == null) {
+                          server = new ServerSocket(8765);
+                          new Thread(() -> {
+                              while (true) {
+                                  try (Socket s = server.accept()) {
+                                      s.setSoTimeout(3000);
+                                      answer(s);
+                                  } catch (Exception ignored) { }
+                              }
+                          }).start();
+                      }
+                  } catch (IOException e) {
+                      return null;
+                  }
+                  return "http://" + ip + ":8765/" + KEY;
+              }
+
+              private static String address() {
+                  try {
+                      for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces()))
+                          for (InetAddress a : Collections.list(n.getInetAddresses()))
+                              if (a instanceof Inet4Address && a.isSiteLocalAddress()
+                                      && (n.getName().startsWith("wlan") || n.getName().startsWith("eth")))
+                                  return a.getHostAddress();
+                  } catch (Exception ignored) { }
+                  return null;
+              }
+
+              static Bitmap qr(String text) {
+                  Bitmap b = Bitmap.createBitmap(440, 440, Bitmap.Config.RGB_565);
+                  try {
+                      com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter()
+                              .encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 440, 440);
+                      for (int x = 0; x < 440; x++)
+                          for (int y = 0; y < 440; y++) b.setPixel(x, y, m.get(x, y) ? 0xFF000000 : 0xFFFFFFFF);
+                  } catch (Exception ignored) { }
+                  return b;
+              }
+
+              private static void answer(Socket s) throws IOException {
+                  String line = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8")).readLine();
+                  if (line == null || !line.startsWith("GET /" + KEY)) return;
+                  Uri u = Uri.parse(line.split(" ")[1]);
+                  String c = u.getQueryParameter("c");
+                  final MainActivity tv = screen;
+                  if (c != null && tv != null) {
+                      String l = u.getQueryParameter("l"), i = u.getQueryParameter("i");
+                      final int which = l == null ? 0 : Integer.parseInt(l), at = i == null ? 0 : Integer.parseInt(i);
+                      tv.runOnUiThread(() -> tv.remote(c, which, at));
+                  }
+                  byte[] body = (c == null ? html(tv) : "ok").getBytes("UTF-8");
+                  OutputStream out = s.getOutputStream();
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "
+                          + body.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                  out.write(body);
+                  out.flush();
+              }
+
+              private static String button(String query, String label) {
+                  return "<button onclick=\"fetch('/" + KEY + "?" + query + "')\">" + label + "</button>";
+              }
+
+              private static String html(MainActivity tv) {
+                  StringBuilder h = new StringBuilder("<!doctype html><meta charset=utf-8>"
+                          + "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                          + "<style>body{background:#0B0F19;color:#fff;font-family:sans-serif;direction:rtl;text-align:center}"
+                          + "button{width:46%;margin:1%;padding:16px;border:1px solid #3B82F6;border-radius:14px;"
+                          + "background:#152038;color:#fff;font-size:17px}</style><h2>صوتيات</h2>");
+                  String[][] keys = {{"toggle", "تشغيل / إيقاف"}, {"live", "مباشر"}, {"back", "-15 ث"}, {"fwd", "+15 ث"},
+                          {"up", "صوت +"}, {"down", "صوت -"}, {"stop", "إطفاء"}};
+                  for (String[] k : keys) h.append(button("c=" + k[0], k[1]));
+                  String[] lists = {"anis.m3u", "fox.m3u"}, titles = {"أنيس FM", "فوكس FM"};
+                  for (int l = 0; l < 2 && tv != null; l++) {
+                      h.append("<h3>").append(titles[l]).append("</h3>");
+                      try {
+                          List<AudioPlayer.Item> items = AudioPlayer.parse(tv.getAssets().open(lists[l]));
+                          for (int i = 0; i < items.size(); i++)
+                              h.append(button("c=play&l=" + l + "&i=" + i, items.get(i).name));
+                      } catch (IOException ignored) { }
+                  }
+                  return h.toString();
+              }
+          }
+          EOF
           cat > app/src/main/java/com/my/sawtiyat/MainActivity.java <<'EOF'
           package com.my.sawtiyat;
 
@@ -425,6 +589,22 @@ jobs:
               private AudioPlayer audio;
               private LinearLayout list;
               private View root;
+              
+              @Override
+              protected void attachBaseContext(android.content.Context base) {
+                  android.util.DisplayMetrics m = base.getResources().getDisplayMetrics();
+                  android.content.res.Configuration c = new android.content.res.Configuration(base.getResources().getConfiguration());
+                  c.densityDpi = Math.round(Math.min(m.widthPixels, m.heightPixels) * 160f / 540);
+                  c.fontScale = 1;
+                  super.attachBaseContext(base.createConfigurationContext(c));
+              }
+              
+              @Override
+              public void onWindowFocusChanged(boolean on) {
+                  super.onWindowFocusChanged(on);
+                  if (on) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+              }
               private android.animation.ValueAnimator fade;
               private TextView empty;
               private final Button[] tabs = new Button[3];
@@ -453,8 +633,8 @@ jobs:
                   root.addView(bar, bp);
                   tabs[0] = button(bar, "أنيس FM", () -> show(0));
                   tabs[1] = button(bar, "فوكس FM", () -> show(1));
-                  tabs[2] = button(bar, "ملفاتي", () -> show(2));
-                  button(bar, "الإعدادات", this::settings);
+                                    tabs[2] = button(bar, "الإعدادات", this::settings);
+                  Remote.screen = this;
 
                   LinearLayout content = new LinearLayout(this);
                   content.setClipChildren(false);
@@ -546,7 +726,8 @@ jobs:
                   Button b = new Button(this);
                   b.setText(text);
                   b.setAllCaps(false);
-                  b.setTextSize(17);
+                  b.setTextSize(16);
+                  b.setPadding(0, 0, 0, 0);
                   b.setTypeface(AudioPlayer.font(this));
                   b.setSingleLine(true);
                   b.setTextColor(Color.WHITE);
@@ -554,7 +735,7 @@ jobs:
                   if (android.os.Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
                   Ui.zoom(b);
                   b.setOnClickListener(v -> run.run());
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
                   lp.setMargins(dp(3), 0, dp(3), 0);
                   into.addView(b, lp);
                   return b;
@@ -571,51 +752,161 @@ jobs:
                   fade.start();
               }
 
+              private interface Pick { void at(int i); }
+
+              private Dialog page(String title, View body) {
+                  Dialog d = new Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  box.setPadding(dp(32), dp(16), dp(32), dp(16));
+                  TextView head = new TextView(this);
+                  head.setText(title);
+                  head.setTypeface(AudioPlayer.font(this), Typeface.BOLD);
+                  head.setTextSize(26);
+                  head.setTextColor(Color.WHITE);
+                  head.setGravity(Gravity.CENTER);
+                  box.addView(head);
+                  box.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+                  d.setContentView(box);
+                  d.getWindow().setBackgroundDrawable(new Ui.Ambient(Ui.BLUE));
+                  d.getWindow().setLayout(-1, -1);
+                  d.show();
+                  return d;
+              }
+
+              private void menu(String title, String[] items, Typeface[] faces, Pick pick) {
+                  ScrollView scroll = new ScrollView(this);
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  col.setPadding(dp(80), dp(8), dp(80), dp(8));
+                  col.setClipChildren(false);
+                  scroll.addView(col);
+                  final Dialog d = page(title, scroll);
+                  for (int n = 0; n < items.length; n++) {
+                      final int i = n;
+                      Button b = new Button(this);
+                      b.setText(items[i]);
+                      b.setAllCaps(false);
+                      b.setTextSize(19);
+                      b.setTypeface(faces == null ? AudioPlayer.font(this) : faces[i]);
+                      b.setTextColor(Color.WHITE);
+                      b.setBackground(new Ui.Glass(this, 14, Ui.BLUE));
+                      if (android.os.Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
+                      Ui.zoom(b);
+                      b.setOnClickListener(v -> {
+                          d.dismiss();
+                          pick.at(i);
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(54));
+                      lp.setMargins(0, dp(5), 0, dp(5));
+                      col.addView(b, lp);
+                  }
+              }
+
               private void settings() {
-                  String[] items = {"إضافة ملف", "إضافة رابط", "التوكن", "الخط", "حماية من التقطيع"};
-                  new AlertDialog.Builder(this).setTitle("الإعدادات")
-                          .setItems(items, (d, i) -> {
-                              if (i == 0) pick();
-                              else if (i == 1) askLink();
-                              else if (i == 2) chooseToken();
-                              else if (i == 3) chooseFont();
-                              else chooseCushion();
-                          }).show();
+                  String[] items = {"ملفاتي", "إضافة ملف", "إضافة رابط", "التوكن", "الخط", "حماية من التقطيع", "تحكم من الهاتف"};
+                  menu("الإعدادات", items, null, i -> {
+                      if (i == 0) show(2);
+                      else if (i == 1) pick();
+                      else if (i == 2) askLink();
+                      else if (i == 3) chooseToken();
+                      else if (i == 4) chooseFont();
+                      else if (i == 5) chooseCushion();
+                      else phone();
+                  });
               }
 
               private void chooseCushion() {
                   final int[] values = {0, 5000, 10000};
-                  String[] names = {"طافية (أقرب للمباشر)", "5 ثواني", "10 ثواني"};
-                  android.content.SharedPreferences p = getSharedPreferences("ui", MODE_PRIVATE);
-                  int now = p.getInt("cushion", 0);
-                  new AlertDialog.Builder(this).setTitle("حماية من التقطيع")
-                          .setSingleChoiceItems(names, now == 10000 ? 2 : now == 5000 ? 1 : 0, (d, i) -> {
-                              p.edit().putInt("cushion", values[i]).apply();
-                              AudioPlayer.stop();
-                              show(tab);
-                              d.dismiss();
-                              toast("شغّل الصوتية من جديد");
-                          }).show();
+                  int now = getSharedPreferences("ui", MODE_PRIVATE).getInt("cushion", 0);
+                  String[] names = {"طافية", "5 ثواني", "10 ثواني"};
+                  for (int i = 0; i < 3; i++) if (values[i] == now) names[i] = "✓ " + names[i];
+                  menu("حماية من التقطيع", names, null, i -> {
+                      getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("cushion", values[i]).apply();
+                      AudioPlayer.stop();
+                      show(tab);
+                  });
               }
 
               private void chooseFont() {
-                  String[] names = {"Almarai", "Tajawal", "Cairo", "IBM Plex Arabic", "Changa", "Reem Kufi"};
-                  String[] fileNames = {"almarai", "tajawal", "cairo", "plex", "changa", "reemkufi"};
-                  new AlertDialog.Builder(this).setTitle("اختار الخط")
-                          .setItems(names, (d, i) -> {
-                              AudioPlayer.chooseFont(this, fileNames[i]);
-                              AudioPlayer.stop();
-                              recreate();
-                          }).show();
+                  String[] names = {"المراعي", "تجوال", "القاهرة", "IBM Plex", "جنكا", "ريم كوفي", "أميري", "لاله زار",
+                          "المسيري", "هرمتان", "مركزي", "ليمونادة", "مدى", "روبيك", "نوتو كوفي", "ريدكس", "مرحي"};
+                  String[] codes = {"almarai", "tajawal", "cairo", "plex", "changa", "reemkufi", "amiri", "lalezar",
+                          "elmessiri", "harmattan", "markazi", "lemonada", "mada", "rubik", "notokufi", "readex", "marhey"};
+                  Typeface[] faces = new Typeface[codes.length];
+                  for (int i = 0; i < codes.length; i++) {
+                      try {
+                          faces[i] = Typeface.createFromAsset(getAssets(), codes[i] + ".ttf");
+                      } catch (Exception e) {
+                          faces[i] = Typeface.DEFAULT;
+                      }
+                  }
+                  menu("اختار الخط", names, faces, i -> {
+                      AudioPlayer.chooseFont(this, codes[i]);
+                      AudioPlayer.stop();
+                      recreate();
+                  });
+              }
+
+              private void chooseToken() {
+                  menu("التوكن", new String[]{"توكن أنيس", "توكن فوكس"}, null, this::askToken);
+              }
+
+              private void phone() {
+                  String url = Remote.start();
+                  if (url == null) {
+                      toast("وصّل الشاشة بالواي فاي أولاً");
+                      return;
+                  }
+                  LinearLayout col = new LinearLayout(this);
+                  col.setOrientation(LinearLayout.VERTICAL);
+                  col.setGravity(Gravity.CENTER);
+                  ImageView code = new ImageView(this);
+                  code.setImageBitmap(Remote.qr(url));
+                  col.addView(code, dp(220), dp(220));
+                  TextView note = new TextView(this);
+                  note.setText("صوّر الباركود بالموبايل (نفس الواي فاي)\n" + url);
+                  note.setTextColor(Color.WHITE);
+                  note.setTextSize(16);
+                  note.setGravity(Gravity.CENTER);
+                  col.addView(note);
+                  page("تحكم من الهاتف", col);
+              }
+
+              // a command that arrived from the phone
+              void remote(String c, int which, int i) {
+                  if (c.equals("play") && which >= 0 && which < 2) {
+                      if (which == 0 && token(0).isEmpty()) {
+                          toast("دخّل توكن أنيس أولاً");
+                          return;
+                      }
+                      try {
+                          List<AudioPlayer.Item> items = AudioPlayer.parse(getAssets().open(ASSETS[which]));
+                          if (i < 0 || i >= items.size()) return;
+                          AudioPlayer.Item one = items.get(i);
+                          addToken(one, token(which));
+                          audio.play(one);
+                          show(which);
+                      } catch (IOException e) {
+                          toast("ما كدرت أقرأ القائمة");
+                      }
+                  } else if (c.equals("toggle")) AudioPlayer.toggle();
+                  else if (c.equals("back")) AudioPlayer.seek(15);
+                  else if (c.equals("fwd")) AudioPlayer.seek(-15);
+                  else if (c.equals("live")) AudioPlayer.seek(-1000);
+                  else if (c.equals("stop")) {
+                      AudioPlayer.stop();
+                      show(tab);
+                  } else if (c.equals("up") || c.equals("down"))
+                      ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).adjustStreamVolume(
+                              android.media.AudioManager.STREAM_MUSIC,
+                              c.equals("up") ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER,
+                              android.media.AudioManager.FLAG_SHOW_UI);
               }
 
               private String token(int list) {
                   return getPreferences(MODE_PRIVATE).getString("token:" + ASSETS[list], "");
-              }
-
-              private void chooseToken() {
-                  new AlertDialog.Builder(this).setTitle("التوكن")
-                          .setItems(new String[]{"توكن أنيس", "توكن فوكس"}, (d, i) -> askToken(i)).show();
               }
 
               private void askToken(int list) {
@@ -678,9 +969,9 @@ jobs:
                       card.setTextSize(20);
                       card.setTextColor(Color.WHITE);
                       card.setSingleLine(true);
-                      card.setGravity(Gravity.CENTER_VERTICAL);
+                      card.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
                       card.setPadding(dp(18), 0, dp(18), 0);
-                      card.setBackground(new Ui.Glass(this, 14));
+                      card.setBackground(new Ui.Glass(this, 14).glowing());
                       card.setFocusable(true);
                       card.setActivated(it.name.equals(AudioPlayer.playingName()));
                       Ui.zoom(card);
@@ -716,8 +1007,8 @@ jobs:
                                   }).setNegativeButton("إلغاء", null).show();
                           return true;
                       });
-                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(58));
-                      lp.setMargins(0, dp(5), 0, dp(5));
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(56));
+                      lp.setMargins(0, dp(8), 0, dp(8));
                       list.addView(card, lp);
                   }
               }
@@ -1113,8 +1404,13 @@ jobs:
                   Ui.zoom(b);
                   if (android.os.Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
                   b.setOnClickListener(v -> run.run());
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
-                  lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                          dp(38), 1);
+                  lp.setMargins(dp(4), dp(4), dp(4), dp(3));
+                  b.setTextSize(14);
+                  b.setPadding(0, 0, 0, 0);
+                  b.setMinHeight(0);
+                  b.setIncludeFontPadding(false);
                   row.addView(b, lp);
                   return b;
               }
@@ -1249,11 +1545,19 @@ jobs:
                   current.prepare();
                   current.play();
                   Intent service = new Intent(app, PlayService.class).putExtra("name", it.name);
-                  if (android.os.Build.VERSION.SDK_INT >= 26) app.startForegroundService(service);
-                  else app.startService(service);
+                  try {
+                      if (android.os.Build.VERSION.SDK_INT >= 26) app.startForegroundService(service);
+                      else app.startService(service);
+                  } catch (Exception ignored) { }
                 }
 
               private static Button pauseButton;
+
+              static void seek(double by) {
+                  if (delay == null) return;
+                  delay.shift(by);
+                  say(label());
+              }
 
               static void toggle() {
                   if (delay == null) return;
@@ -1268,31 +1572,46 @@ jobs:
                   LinearLayout box = new LinearLayout(app);
                   box.setOrientation(LinearLayout.VERTICAL);
                   box.setGravity(Gravity.CENTER_HORIZONTAL);
-                  box.setPadding(dp(18), dp(10), dp(18), dp(10));
+                  box.setPadding(dp(14), dp(8), dp(14), dp(6));
                   box.setKeepScreenOn(true);
-                  box.addView(new Ui.Live(app), dp(100), dp(30));
-                  FrameLayout halo = new FrameLayout(app);
-                  halo.setBackground(new Ui.Halo());
+                  boolean small = false;
                   ImageView img = new ImageView(app);
-                  halo.addView(img, new FrameLayout.LayoutParams(dp(104), dp(104), Gravity.CENTER));
-                  box.addView(halo, -1, dp(128));
-                  logo(img, playing);
                   TextView name = new TextView(app);
                   name.setText(playing.name);
-                  name.setTextSize(32);
+                  name.setTextSize(30);
+                  name.setIncludeFontPadding(false);
                   name.setTypeface(font(app), Typeface.BOLD);
                   name.setTextColor(Color.WHITE);
                   name.setGravity(Gravity.CENTER);
-                  box.addView(name);
+                  if (small) {
+                      box.setPadding(dp(10), dp(4), dp(10), dp(4));
+                      LinearLayout head = new LinearLayout(app);
+                      head.setGravity(Gravity.CENTER);
+                      head.addView(img, dp(48), dp(48));
+                      name.setPadding(dp(10), 0, dp(10), 0);
+                      head.addView(name);
+                      head.addView(new Ui.Live(app), dp(72), dp(22));
+                      box.addView(head);
+                  } else {
+                      box.addView(new Ui.Live(app), dp(100), dp(24));
+                      FrameLayout halo = new FrameLayout(app);
+                      halo.setBackground(new Ui.Halo());
+                      halo.addView(img, new FrameLayout.LayoutParams(dp(92), dp(92), Gravity.CENTER));
+                      box.addView(halo, -1, dp(116));
+                      box.addView(name);
+                  }
+                  img.setImageDrawable(new Ui.Badge(playing.name));
+
                   TextView state = new TextView(app);
                   state.setGravity(Gravity.CENTER);
                   state.setTextColor(0xFFCBD5E1);
-                  state.setPadding(0, dp(2), 0, dp(6));
+                  state.setTextSize(13);
+                  state.setPadding(0, 0, 0, dp(4));
                   state.setText(status);
                   state.setTypeface(font(app));
                   stateView = state;
                   box.addView(state);
-                  box.addView(new Scope(app, d0), -1, dp(80));
+                  box.addView(new Scope(app, d0), -1, dp(76));
 
                   LinearLayout a = row(box);
                   button(a, "-15 ث", () -> { d0.shift(15); say(label()); });
@@ -1325,6 +1644,7 @@ jobs:
                   ScrollView scroll = new ScrollView(app);
                   scroll.setFillViewport(true);
                   scroll.addView(box);
+                  ((ViewGroup) host.getParent()).getChildAt(0).setVisibility(View.GONE);
                   host.removeAllViews();
                   host.addView(scroll);
                   open = scroll;
@@ -1346,7 +1666,11 @@ jobs:
               private static void release() {
                   listening = false;
                   removeBubble();
-                  if (open != null && open.getParent() != null) ((ViewGroup) open.getParent()).removeView(open);
+                  if (open != null && open.getParent() != null) {
+                      ViewGroup holder = (ViewGroup) open.getParent();
+                      ((ViewGroup) holder.getParent()).getChildAt(0).setVisibility(View.VISIBLE);
+                      holder.removeView(open);
+                  }
                   open = null;
                   stateView = null;
                   if (network != null) {
@@ -1656,7 +1980,7 @@ jobs:
 
               static double match(float[] mic, float[] stream) {
                   double[] m = flatten(mic), s = flatten(stream);
-                  int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
+                            int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
                   if (lags <= 0) return -1;
                   double[] score = new double[lags];
                   int best = 0;
@@ -1728,163 +2052,3 @@ jobs:
                           empty = 0;
                       } else if (++empty < 8) v = previous;
                       shown[head] = v;
-                      head = (head + 1) % BARS;
-                  }
-
-                  @Override
-                  protected void onDraw(Canvas c) {
-                      long now = android.os.SystemClock.uptimeMillis();
-                      if (last == 0 || now - last > BARS * 50) last = now - 50;
-                      if (d.paused) last = now;
-                      while (now - last >= 50) {
-                          tick();
-                          last += 50;
-                      }
-                      float w = getWidth(), h = getHeight(), one = getResources().getDisplayMetrics().density;
-                      float mid = h / 2, step = w / BARS;
-                      p.setColor(0x33000000);
-                      c.drawRoundRect(new RectF(0, 0, w, h), 12 * one, 12 * one, p);
-                      p.setColor((Ui.accent & 0x00FFFFFF) | 0x55000000);
-                      c.drawRect(0, mid - one / 2, w, mid + one / 2, p);
-                      p.setShader(new LinearGradient(0, 0, w, 0, (Ui.accent & 0x00FFFFFF) | 0x55000000,
-                              Ui.accent, Shader.TileMode.CLAMP));
-                      if (d.paused) p.setAlpha(90);
-                      for (int i = 0; i < BARS; i++) {
-                          float v = shown[(head + i) % BARS];
-                          if (v > 0) c.drawRect(i * step, mid - v * h * 0.3f, i * step + step * 0.7f, mid + v * h * 0.3f, p);
-                      }
-                      p.setShader(null);
-                      // where we are listening: further left means more delay
-                      float x = (float) Math.max(3 * one, Math.min(w - 3 * one, w * (1 - d.seconds() / 15)));
-                      p.setColor(Color.WHITE);
-                      c.drawRect(x - one, h * 0.18f, x + one, h * 0.82f, p);
-                      c.drawCircle(x, h * 0.18f, 3 * one, p);
-                      p.setTextSize(10 * one);
-                      p.setColor(0xFF9AA3B2);
-                      p.setTextAlign(Paint.Align.LEFT);
-                      c.drawText("-15 s", 8 * one, h - 6 * one, p);
-                      p.setTextAlign(Paint.Align.RIGHT);
-                      c.drawText("LIVE", w - 8 * one, h - 6 * one, p);
-                      postInvalidateDelayed(50);
-                  }
-              }
-              // Keeps the last two minutes of sound, so it can be played back late.
-              private static final class Delay extends BaseAudioProcessor {
-                  volatile boolean paused, muted;
-                  private short[] ring = new short[0];
-                  private long written, lag;
-                  private int rate, channels, count;
-                  private double sum;
-                  private final float[] env = new float[FRAMES];
-                  private long envCount;
-
-                  @Override
-                  protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat in)
-                          throws AudioProcessor.UnhandledAudioFormatException {
-                      if (in.encoding != C.ENCODING_PCM_16BIT) throw new AudioProcessor.UnhandledAudioFormatException(in);
-                      if (in.sampleRate != rate || in.channelCount != channels) {
-                          synchronized (this) {
-                              rate = in.sampleRate;
-                              channels = in.channelCount;
-                              ring = new short[rate * channels * (MAX_DELAY + 1)];
-                              written = 0;
-                              envCount = 0;
-                          }
-                      }
-                      return in;
-                  }
-
-                  @Override
-                  public void queueInput(ByteBuffer in) {
-                      int n = in.remaining() / 2;
-                      ByteBuffer out = replaceOutputBuffer(n * 2);
-                      synchronized (this) {
-                          if (paused) lag = Math.min(lag + n, (long) rate * channels * MAX_DELAY);
-                          int step = rate / 20 * channels;
-                          for (int i = 0; i < n; i++) {
-                              short s = in.getShort();
-                              ring[(int) (written % ring.length)] = s;
-                              long at = written - lag;
-                              out.putShort(paused || muted || at < 0 ? 0 : ring[(int) (at % ring.length)]);
-                              written++;
-                              sum += (double) s * s;
-                              if (++count >= step) {
-                                  env[(int) (envCount++ % FRAMES)] = (float) Math.log(1 + sum / count);
-                                  sum = 0;
-                                  count = 0;
-                              }
-                          }
-                      }
-                      out.flip();
-                  }
-
-                  synchronized void set(double seconds) {
-                      double s = Math.max(0, Math.min(MAX_DELAY, seconds));
-                      lag = (long) (s * rate) * channels;
-                  }
-
-                  synchronized double seconds() {
-                      return rate == 0 ? 0 : (double) lag / channels / rate;
-                  }
-
-                  void shift(double by) { set(seconds() + by); }
-
-                  synchronized long frames() { return envCount; }
-
-                  synchronized float level(long i) { return env[(int) (i % FRAMES)]; }
-
-                  synchronized float[] history() {
-                      int n = (int) Math.min(envCount, FRAMES);
-                      float[] out = new float[n];
-                      for (int i = 0; i < n; i++) out[i] = env[(int) ((envCount - n + i) % FRAMES)];
-                      return out;
-                  }
-              }
-          }
-          EOF
-          cat > app/src/main/java/com/my/sawtiyat/PlayService.java <<'EOF'
-          package com.my.sawtiyat;
-
-          import android.app.*;
-          import android.content.Intent;
-          import android.content.pm.ServiceInfo;
-          import android.os.Build;
-          import android.os.IBinder;
-
-          // Keeps the sound alive while the app is in the background.
-          public class PlayService extends Service {
-              @Override
-              public int onStartCommand(Intent intent, int flags, int startId) {
-                  if (intent != null && "stop".equals(intent.getAction())) {
-                      AudioPlayer.stop();
-                      stopSelf();
-                      return START_NOT_STICKY;
-                  }
-                  Notification.Builder b;
-                  if (Build.VERSION.SDK_INT >= 26) {
-                      getSystemService(NotificationManager.class).createNotificationChannel(
-                              new NotificationChannel("audio", "الصوتية", NotificationManager.IMPORTANCE_LOW));
-                      b = new Notification.Builder(this, "audio");
-                  } else b = new Notification.Builder(this);
-                  PendingIntent show = PendingIntent.getActivity(this, 0,
-                          new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-                  PendingIntent off = PendingIntent.getService(this, 1,
-                          new Intent(this, PlayService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
-                  String name = intent == null ? "" : intent.getStringExtra("name");
-                  Notification n = b.setSmallIcon(R.drawable.i_audio).setContentTitle(name)
-                          .setContentText("الصوتية تشتغل").setContentIntent(show)
-                          .addAction(R.drawable.i_exit, "إطفاء", off).setOngoing(true).build();
-                  if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-                  else startForeground(1, n);
-                  return START_NOT_STICKY;
-              }
-
-              @Override
-              public IBinder onBind(Intent intent) { return null; }
-          }
-          EOF
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Sawtiyat
-          path: app/build/outputs/apk/debug/Sawtiyat-debug.apk
