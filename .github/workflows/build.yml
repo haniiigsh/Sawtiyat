@@ -36,8 +36,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 4
-                  versionName '1.3'
+                  versionCode 5
+                  versionName '1.4'
                   multiDexEnabled true
               }
           }
@@ -260,6 +260,7 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -369,10 +370,7 @@ jobs:
                   tabs[0] = button(bar, "أنيس FM", () -> show(0));
                   tabs[1] = button(bar, "فوكس FM", () -> show(1));
                   tabs[2] = button(bar, "ملفاتي", () -> show(2));
-                  button(bar, "＋ ملف", this::pick);
-                  button(bar, "＋ رابط", this::askLink);
-                  button(bar, "التوكن", this::chooseToken);
-                  button(bar, "الخط", this::chooseFont);
+                  button(bar, "⚙ الإعدادات", this::settings);
                   setContentView(root);
                   show(state == null ? 0 : state.getInt("tab"));
               }
@@ -444,6 +442,33 @@ jobs:
                   lp.setMargins(dp(3), dp(8), dp(3), 0);
                   into.addView(b, lp);
                   return b;
+              }
+
+              private void settings() {
+                  String[] items = {"إضافة ملف", "إضافة رابط", "التوكن", "الخط", "حماية من التقطيع"};
+                  new AlertDialog.Builder(this).setTitle("الإعدادات")
+                          .setItems(items, (d, i) -> {
+                              if (i == 0) pick();
+                              else if (i == 1) askLink();
+                              else if (i == 2) chooseToken();
+                              else if (i == 3) chooseFont();
+                              else chooseCushion();
+                          }).show();
+              }
+
+              private void chooseCushion() {
+                  final int[] values = {0, 5000, 10000};
+                  String[] names = {"طافية (أقرب للمباشر)", "5 ثواني", "10 ثواني"};
+                  android.content.SharedPreferences p = getSharedPreferences("ui", MODE_PRIVATE);
+                  int now = p.getInt("cushion", 0);
+                  new AlertDialog.Builder(this).setTitle("حماية من التقطيع")
+                          .setSingleChoiceItems(names, now == 10000 ? 2 : now == 5000 ? 1 : 0, (d, i) -> {
+                              p.edit().putInt("cushion", values[i]).apply();
+                              AudioPlayer.stop();
+                              show(tab);
+                              d.dismiss();
+                              toast("شغّل الصوتية من جديد");
+                          }).show();
               }
 
               private void chooseFont() {
@@ -743,6 +768,10 @@ jobs:
               private static AudioPlayer ui;
               private static boolean front, openOnStart;
 
+              private static android.os.PowerManager.WakeLock cpu;
+              private static android.net.wifi.WifiManager.WifiLock wifi;
+              private static android.net.ConnectivityManager.NetworkCallback network;
+
               AudioPlayer(Activity a) {
                   app = a;
                   ctx = a.getApplicationContext();
@@ -984,9 +1013,14 @@ jobs:
                   };
                   DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                           .setUserAgent(it.agent).setAllowCrossProtocolRedirects(true);
+                  final int cushion = app.getSharedPreferences("ui", Context.MODE_PRIVATE).getInt("cushion", 0);
+                  DefaultLoadControl.Builder load = new DefaultLoadControl.Builder();
+                  if (cushion > 0) load.setBufferDurationsMs(50000, 50000, cushion, cushion);
+
                   player = new ExoPlayer.Builder(app, renderers)
                           .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(app, http)))
                           .setWakeMode(C.WAKE_MODE_NETWORK)
+                          .setLoadControl(load.build())
                           .build();
 
                   final ExoPlayer current = player;
@@ -1003,15 +1037,24 @@ jobs:
                           current.setMediaItem(item.build(), true);
                           current.prepare();
                           current.play();
-                          timer.postDelayed(this, 8000);
+                          timer.removeCallbacks(this);
+                          // enough time to connect and fill the cushion before trying again
+                          timer.postDelayed(this, 12000 + cushion);
                       }
                   };
-                  final Runnable lost = () -> {
-                      say("النت ضعيف، جاري إعادة الاتصال...");
-                      if (!waiting[0]) {
-                          waiting[0] = true;
-                          timer.postDelayed(reconnect, 2000);
-                      }
+                  // The connection is gone: try again quickly, and keep trying.
+                  final Runnable broken = () -> {
+                      waiting[0] = true;
+                      say("انقطع النت، جاري الرجوع للمباشر...");
+                      timer.removeCallbacks(reconnect);
+                      timer.postDelayed(reconnect, 2000);
+                  };
+                  // The sound is only waiting for data: give it a moment before reconnecting.
+                  final Runnable stalled = () -> {
+                      if (waiting[0]) return;
+                      waiting[0] = true;
+                      say("النت ضعيف...");
+                      timer.postDelayed(reconnect, 5000 + cushion);
                   };
                   current.addListener(new Player.Listener() {
                       @Override
@@ -1021,19 +1064,21 @@ jobs:
                               waiting[0] = false;
                               timer.removeCallbacks(reconnect);
                               say(label());
-                          } else if (started[0] && (s == Player.STATE_BUFFERING || s == Player.STATE_ENDED)) {
-                              lost.run();
                           } else if (s == Player.STATE_BUFFERING) {
-                              say("جاري التحميل...");
+                              if (started[0]) stalled.run();
+                              else say("جاري التحميل...");
                           } else if (s == Player.STATE_ENDED) {
-                              say("انتهى البث");
+                              if (started[0]) broken.run();
+                              else say("انتهى البث");
                           }
                       }
 
                       @Override
                       public void onPlayerError(PlaybackException e) {
-                          if (started[0]) {
-                              lost.run();
+                          boolean net = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                                  || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT;
+                          if (started[0] || net) {
+                              broken.run();
                           } else if (!retried[0]) {
                               retried[0] = true;
                               current.setMediaItem(new MediaItem.Builder().setUri(it.url)
@@ -1042,6 +1087,28 @@ jobs:
                           } else say("ما اشتغل الرابط: " + e.getErrorCodeName());
                       }
                   });
+
+                  // Reconnect as soon as the phone is back online.
+                  if (android.os.Build.VERSION.SDK_INT >= 24) {
+                      network = new android.net.ConnectivityManager.NetworkCallback() {
+                          @Override
+                          public void onAvailable(android.net.Network n) {
+                              timer.postDelayed(() -> {
+                                  if (player == current && waiting[0] && current.getPlaybackState() != Player.STATE_READY)
+                                      reconnect.run();
+                              }, 500);
+                          }
+                      };
+                      ((android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE))
+                              .registerDefaultNetworkCallback(network);
+                  }
+                  // Keeps the retries running while the screen is off.
+                  cpu = ((android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE))
+                          .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "sawtiyat:play");
+                  cpu.acquire();
+                  wifi = ((android.net.wifi.WifiManager) app.getSystemService(Context.WIFI_SERVICE))
+                          .createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "sawtiyat:play");
+                  wifi.acquire();
 
                   current.setMediaItem(MediaItem.fromUri(it.url));
                   current.prepare();
@@ -1158,6 +1225,16 @@ jobs:
                   if (open != null && open.getParent() != null) ((ViewGroup) open.getParent()).removeView(open);
                   open = null;
                   stateView = null;
+                  if (network != null) {
+                      ((android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE))
+                              .unregisterNetworkCallback(network);
+                      network = null;
+                  }
+                  if (cpu != null && cpu.isHeld()) cpu.release();
+                  if (wifi != null && wifi.isHeld()) wifi.release();
+                  cpu = null;
+                  wifi = null;
+
                   if (player != null) player.release();
                   player = null;
                   delay = null;
