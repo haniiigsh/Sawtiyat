@@ -36,8 +36,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 5
-                  versionName '1.4'
+                  versionCode 6
+                  versionName '2.0'
                   multiDexEnabled true
               }
           }
@@ -270,19 +270,135 @@ jobs:
               <uses-feature android:name="android.hardware.microphone" android:required="false"/>
               <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
               <application android:name="androidx.multidex.MultiDexApplication"
-                  android:label="صوتيات" android:icon="@drawable/icon" android:usesCleartextTraffic="true"
+                  android:label="صوتيات" android:icon="@drawable/icon" android:banner="@drawable/icon" android:supportsRtl="true" android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
                       android:configChanges="orientation|screenSize|keyboardHidden">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
                       </intent-filter>
                   </activity>
                   <service android:name=".PlayService" android:exported="false"
                       android:foregroundServiceType="mediaPlayback"/>
               </application>
           </manifest>
+          EOF
+          cat > app/src/main/java/com/my/sawtiyat/Ui.java <<'EOF'
+          package com.my.sawtiyat;
+
+          import android.content.Context;
+          import android.graphics.*;
+          import android.graphics.drawable.Drawable;
+          import android.view.*;
+
+          final class Ui {
+              static final int BLUE = 0xFF3B82F6, ORANGE = 0xFFFF6B00;
+              static int accent = BLUE;
+
+              static int tint(int alpha) { return (accent & 0x00FFFFFF) | (alpha << 24); }
+
+              static void repaint(View v) {
+                  v.invalidate();
+                  if (v instanceof ViewGroup)
+                      for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) repaint(((ViewGroup) v).getChildAt(i));
+              }
+
+              static void zoom(View v) {
+                  v.setOnFocusChangeListener((x, on) ->
+                          x.animate().scaleX(on ? 1.03f : 1).scaleY(on ? 1.03f : 1).setDuration(150).start());
+              }
+
+              abstract static class Base extends Drawable {
+                  final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  @Override public void setAlpha(int a) { }
+                  @Override public void setColorFilter(ColorFilter f) { }
+                  @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+              }
+
+              // Translucent card; the border glows when the remote is on it.
+              static final class Glass extends Base {
+                  private final float one, radius;
+
+                  Glass(Context c, int r) {
+                      one = c.getResources().getDisplayMetrics().density;
+                      radius = r * one;
+                  }
+
+                  @Override public boolean isStateful() { return true; }
+
+                  @Override protected boolean onStateChange(int[] s) {
+                      invalidateSelf();
+                      return true;
+                  }
+
+                  private void ring(Canvas c, float inset, float width, int color) {
+                      RectF r = new RectF(getBounds());
+                      r.inset(inset * one, inset * one);
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setStrokeWidth(width * one);
+                      p.setColor(color);
+                      c.drawRoundRect(r, radius, radius, p);
+                  }
+
+                  @Override public void draw(Canvas c) {
+                      boolean focus = false, on = false;
+                      for (int s : getState()) {
+                          if (s == android.R.attr.state_focused || s == android.R.attr.state_pressed) focus = true;
+                          if (s == android.R.attr.state_activated) on = true;
+                      }
+                      p.setStyle(Paint.Style.FILL);
+                      p.setColor(on ? tint(0x40) : focus ? tint(0x26) : 0x12FFFFFF);
+                      c.drawRoundRect(new RectF(getBounds()), radius, radius, p);
+                      if (focus) {
+                          ring(c, 3, 6, tint(0x40));
+                          ring(c, 1, 2, accent);
+                      } else ring(c, 0.5f, 1, on ? tint(0x99) : 0x22FFFFFF);
+                  }
+              }
+
+              static final class Ambient extends Base {
+                  @Override public void draw(Canvas c) {
+                      Rect b = getBounds();
+                      c.drawColor(0xFF0B0F19);
+                      p.setShader(new RadialGradient(b.width() * 0.3f, b.height() * 0.35f, Math.max(1, b.width() * 0.6f),
+                              tint(0x45), tint(0), Shader.TileMode.CLAMP));
+                      c.drawRect(b, p);
+                  }
+              }
+
+              static final class Halo extends Base {
+                  @Override public void draw(Canvas c) {
+                      Rect b = getBounds();
+                      float r = Math.max(1, b.height() / 2f);
+                      p.setShader(new RadialGradient(b.exactCenterX(), b.exactCenterY(), r,
+                              tint(0x88), tint(0), Shader.TileMode.CLAMP));
+                      c.drawCircle(b.exactCenterX(), b.exactCenterY(), r, p);
+                  }
+              }
+
+              // LIVE capsule with a pulsing dot.
+              static final class Live extends View {
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                  Live(Context c) { super(c); }
+
+                  @Override protected void onDraw(Canvas c) {
+                      float w = getWidth(), h = getHeight();
+                      float pulse = (float) Math.abs(Math.sin(android.os.SystemClock.uptimeMillis() / 450.0));
+                      p.setColor(tint(0x33));
+                      c.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, p);
+                      p.setColor(tint((int) (90 + 165 * pulse)));
+                      c.drawCircle(w * 0.8f, h / 2, h * (0.13f + 0.05f * pulse), p);
+                      p.setColor(Color.WHITE);
+                      p.setTextSize(h * 0.5f);
+                      p.setTextAlign(Paint.Align.CENTER);
+                      c.drawText("مباشر", w * 0.42f, h * 0.67f, p);
+                      postInvalidateDelayed(50);
+                  }
+              }
+          }
           EOF
           cat > app/src/main/java/com/my/sawtiyat/MainActivity.java <<'EOF'
           package com.my.sawtiyat;
@@ -307,7 +423,9 @@ jobs:
               private static final String TYPES = ".*\\.(m3u|m3u8|mp3|m4a|aac|wav|ogg|flac|opus|amr)";
               private static final String[] ASSETS = {"anis.m3u", "fox.m3u"};
               private AudioPlayer audio;
-              private ListView list;
+              private LinearLayout list;
+              private View root;
+              private android.animation.ValueAnimator fade;
               private TextView empty;
               private final Button[] tabs = new Button[3];
               private final List<File> files = new ArrayList<>();
@@ -319,60 +437,64 @@ jobs:
                   audio = new AudioPlayer(this);
                   Typeface font = AudioPlayer.font(this);
                   LinearLayout root = new LinearLayout(this);
+                  this.root = root;
                   root.setOrientation(LinearLayout.VERTICAL);
-                  root.setBackgroundColor(0xFF0D1017);
-                  root.setPadding(dp(8), dp(8), dp(8), dp(8));
+                  root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  root.setBackground(new Ui.Ambient());
+                  root.setPadding(dp(24), dp(14), dp(24), dp(14));
+                  root.setClipChildren(false);
+
+                  LinearLayout bar = new LinearLayout(this);
+                  bar.setBackground(new Ui.Glass(this, 30));
+                  bar.setPadding(dp(6), dp(5), dp(6), dp(5));
+                  LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(520), -2);
+                  bp.gravity = Gravity.CENTER_HORIZONTAL;
+                  bp.bottomMargin = dp(12);
+                  root.addView(bar, bp);
+                  tabs[0] = button(bar, "أنيس FM", () -> show(0));
+                  tabs[1] = button(bar, "فوكس FM", () -> show(1));
+                  tabs[2] = button(bar, "ملفاتي", () -> show(2));
+                  button(bar, "الإعدادات", this::settings);
 
                   LinearLayout content = new LinearLayout(this);
-                  content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  content.setClipChildren(false);
                   root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
                   FrameLayout side = new FrameLayout(this);
-                  side.setBackground(shape(0xFF151A23));
                   content.addView(side, new LinearLayout.LayoutParams(0, -1, 2));
-                  list = new ListView(this);
-                  list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-                  list.setDivider(new ColorDrawable(0xFF232A36));
-                  list.setDividerHeight(1);
-                  StateListDrawable mark = new StateListDrawable();
-                  mark.addState(new int[]{android.R.attr.state_focused}, new ColorDrawable(0x553D6FD9));
-                  mark.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
-                  list.setSelector(mark);
-                  list.setDrawSelectorOnTop(true);
-                  side.addView(list);
+                  ScrollView scroll = new ScrollView(this);
+                  list = new LinearLayout(this);
+                  list.setOrientation(LinearLayout.VERTICAL);
+                  list.setPadding(dp(10), dp(4), dp(10), dp(4));
+                  list.setClipChildren(false);
+                  scroll.addView(list);
+                  side.addView(scroll);
                   empty = new TextView(this);
-                  empty.setText("ماكو صوتيات بعد\nضيف من الملفات أو من رابط");
+                  empty.setText("ماكو صوتيات بعد\nضيف ملف أو رابط من الإعدادات");
                   empty.setTypeface(font);
                   empty.setTextColor(0xFF9AA3B2);
                   empty.setGravity(Gravity.CENTER);
                   side.addView(empty);
 
                   FrameLayout center = new FrameLayout(this);
+                  center.setBackground(new Ui.Glass(this, 24));
                   LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -1, 3);
-                  cp.setMargins(0, 0, dp(8), 0);
-                  cp.setMarginStart(dp(8));
+                  cp.setMarginStart(dp(12));
                   content.addView(center, cp);
                   TextView hint = new TextView(this);
-                  hint.setText("🎧\nاختار صوتية من القائمة");
+                  hint.setText("اختار صوتية من القائمة");
                   hint.setTypeface(font);
-                  hint.setTextSize(20);
+                  hint.setTextSize(24);
                   hint.setTextColor(0xFF9AA3B2);
                   hint.setGravity(Gravity.CENTER);
-                  hint.setBackground(shape(0xFF151A23));
                   center.addView(hint);
                   FrameLayout host = new FrameLayout(this);
                   center.addView(host);
                   audio.host = host;
 
-                  LinearLayout bar = new LinearLayout(this);
-                  bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                  root.addView(bar, -1, -2);
-                  tabs[0] = button(bar, "أنيس FM", () -> show(0));
-                  tabs[1] = button(bar, "فوكس FM", () -> show(1));
-                  tabs[2] = button(bar, "ملفاتي", () -> show(2));
-                  button(bar, "⚙ الإعدادات", this::settings);
                   setContentView(root);
                   show(state == null ? 0 : state.getInt("tab"));
+                  tabs[tab].requestFocus();
               }
 
               @Override
@@ -420,28 +542,33 @@ jobs:
                   return g;
               }
 
-              private Drawable states(int normal) {
-                  StateListDrawable look = new StateListDrawable();
-                  look.addState(new int[]{android.R.attr.state_focused}, shape(0xFF3D6FD9));
-                  look.addState(new int[]{android.R.attr.state_pressed}, shape(0xFF3D6FD9));
-                  look.addState(new int[]{}, shape(normal));
-                  return look;
-              }
-
               private Button button(LinearLayout into, String text, Runnable run) {
                   Button b = new Button(this);
                   b.setText(text);
                   b.setAllCaps(false);
-                  b.setTextSize(14);
+                  b.setTextSize(17);
                   b.setTypeface(AudioPlayer.font(this));
                   b.setSingleLine(true);
                   b.setTextColor(Color.WHITE);
-                  b.setBackground(states(0xFF262B36));
+                  b.setBackground(new Ui.Glass(this, 24));
+                  if (android.os.Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
+                  Ui.zoom(b);
                   b.setOnClickListener(v -> run.run());
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-                  lp.setMargins(dp(3), dp(8), dp(3), 0);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
+                  lp.setMargins(dp(3), 0, dp(3), 0);
                   into.addView(b, lp);
                   return b;
+              }
+
+              private void theme(int to) {
+                  if (fade != null) fade.cancel();
+                  fade = android.animation.ValueAnimator.ofObject(new android.animation.ArgbEvaluator(), Ui.accent, to);
+                  fade.setDuration(350);
+                  fade.addUpdateListener(a -> {
+                      Ui.accent = (Integer) a.getAnimatedValue();
+                      Ui.repaint(root);
+                  });
+                  fade.start();
               }
 
               private void settings() {
@@ -515,7 +642,8 @@ jobs:
 
               private void show(int which) {
                   tab = which;
-                  for (int i = 0; i < tabs.length; i++) tabs[i].setBackground(states(i == tab ? 0xFFB4561D : 0xFF262B36));
+                  for (int i = 0; i < tabs.length; i++) tabs[i].setActivated(i == tab);
+                  if (tab < 2) theme(tab == 0 ? Ui.BLUE : Ui.ORANGE);
                   files.clear();
                   List<AudioPlayer.Item> items = new ArrayList<>();
                   if (tab < 2) {
@@ -537,65 +665,71 @@ jobs:
                   empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
               }
 
-              // bundled: the tiles are channels; otherwise they are the user's files
+              // bundled: the cards are channels; otherwise they are the user's files
               private void fill(List<AudioPlayer.Item> items, boolean bundled) {
                   final int which = tab;
-                  list.setAdapter(new ArrayAdapter<AudioPlayer.Item>(this, 0, items) {
-                      @Override
-                      public View getView(int i, View old, ViewGroup parent) {
-                          LinearLayout row = new LinearLayout(MainActivity.this);
-                          row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                          row.setGravity(Gravity.CENTER_VERTICAL);
-                          row.setPadding(dp(12), dp(8), dp(12), dp(8));
-                          StateListDrawable back = new StateListDrawable();
-                          back.addState(new int[]{android.R.attr.state_activated}, new ColorDrawable(0xFF2A4C8F));
-                          back.addState(new int[]{}, new ColorDrawable(Color.TRANSPARENT));
-                          row.setBackground(back);
-                          ImageView img = new ImageView(MainActivity.this);
-                          row.addView(img, dp(44), dp(44));
-                          audio.logo(img, getItem(i));
-                          TextView name = new TextView(MainActivity.this);
-                          name.setText(getItem(i).name);
-                          name.setTypeface(AudioPlayer.font(MainActivity.this));
-                          name.setTextSize(17);
-                          name.setTextColor(Color.WHITE);
-                          name.setSingleLine(true);
-                          name.setPadding(dp(12), 0, dp(12), 0);
-                          row.addView(name);
-                          return row;
-                      }
-                  });
-                  for (int i = 0; i < items.size(); i++)
-                      if (items.get(i).name.equals(AudioPlayer.playingName())) list.setItemChecked(i, true);
-                  list.setOnItemClickListener((p, v, i, id) -> {
-                      if (!bundled) {
-                          open(files.get(i));
-                          return;
-                      }
-                      if (which == 0 && token(0).isEmpty()) {
-                          askToken(0);
-                          return;
-                      }
-                      this.list.setItemChecked(i, true);
-                      AudioPlayer.Item it = items.get(i);
-                      AudioPlayer.Item one = new AudioPlayer.Item();
-                      one.name = it.name;
-                      one.url = it.url;
-                      one.logo = it.logo;
-                      one.agent = it.agent;
-                      addToken(one, token(which));
-                      audio.play(one);
-                  });
-                  list.setOnItemLongClickListener((p, v, i, id) -> {
-                      if (bundled) return false;
-                      File f = files.get(i);
-                      new AlertDialog.Builder(this).setTitle("حذف " + f.getName() + "؟")
-                              .setPositiveButton("حذف", (d, w) -> {
-                                  f.delete();
-                                  show(2);
-                              }).setNegativeButton("إلغاء", null).show();
+                  list.removeAllViews();
+                  for (int n = 0; n < items.size(); n++) {
+                      final int i = n;
+                      final AudioPlayer.Item it = items.get(i);
+                      final TextView card = new TextView(this);
+                      card.setText(it.name);
+                      card.setTypeface(AudioPlayer.font(this));
+                      card.setTextSize(20);
+                      card.setTextColor(Color.WHITE);
+                      card.setSingleLine(true);
+                      card.setGravity(Gravity.CENTER_VERTICAL);
+                      card.setPadding(dp(18), 0, dp(18), 0);
+                      card.setBackground(new Ui.Glass(this, 14));
+                      card.setFocusable(true);
+                      card.setActivated(it.name.equals(AudioPlayer.playingName()));
+                      Ui.zoom(card);
+                      card.setOnClickListener(v -> {
+                          if (bundled && which == 0 && token(0).isEmpty()) {
+                              askToken(0);
+                              return;
+                          }
+                          if (it.name.equals(AudioPlayer.playingName())) {
+                              AudioPlayer.toggle();
+                              return;
+                          }
+                          for (int k = 0; k < list.getChildCount(); k++) list.getChildAt(k).setActivated(false);
+                          card.setActivated(true);
+                          if (!bundled) {
+                              open(files.get(i));
+                              return;
+                          }
+                          AudioPlayer.Item one = new AudioPlayer.Item();
+                          one.name = it.name;
+                          one.url = it.url;
+                          one.logo = it.logo;
+                          one.agent = it.agent;
+                          addToken(one, token(which));
+                          audio.play(one);
+                      });
+                      if (!bundled) card.setOnLongClickListener(v -> {
+                          File f = files.get(i);
+                          new AlertDialog.Builder(this).setTitle("حذف " + f.getName() + "؟")
+                                  .setPositiveButton("حذف", (d, w) -> {
+                                      f.delete();
+                                      show(2);
+                                  }).setNegativeButton("إلغاء", null).show();
+                          return true;
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(58));
+                      lp.setMargins(0, dp(5), 0, dp(5));
+                      list.addView(card, lp);
+                  }
+              }
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent e) {
+                  int k = e.getKeyCode();
+                  if (k == KeyEvent.KEYCODE_SPACE || k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) AudioPlayer.toggle();
                       return true;
-                  });
+                  }
+                  return super.dispatchKeyEvent(e);
               }
 
               private void open(File f) {
@@ -975,7 +1109,8 @@ jobs:
                   look.addState(new int[]{android.R.attr.state_focused}, round(0xFF3D6FD9, 24));
                   look.addState(new int[]{android.R.attr.state_pressed}, round(0xFF3D6FD9, 24));
                   look.addState(new int[]{}, round(0xFF262B36, 24));
-                  b.setBackground(look);
+                  b.setBackground(new Ui.Glass(app, 22));
+                  Ui.zoom(b);
                   if (android.os.Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
                   b.setOnClickListener(v -> run.run());
                   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
@@ -1118,76 +1253,64 @@ jobs:
                   else app.startService(service);
                 }
 
-                private void show() {
+              private static Button pauseButton;
+
+              static void toggle() {
+                  if (delay == null) return;
+                  delay.paused = !delay.paused;
+                  if (pauseButton != null) pauseButton.setText(delay.paused ? "تشغيل" : "إيقاف مؤقت");
+                  say(label());
+              }
+
+              private void show() {
                   if (player == null || host == null || (open != null && open.getParent() == host)) return;
                   final Delay d0 = delay;
                   LinearLayout box = new LinearLayout(app);
                   box.setOrientation(LinearLayout.VERTICAL);
-                  box.setPadding(dp(12), dp(12), dp(12), dp(8));
+                  box.setGravity(Gravity.CENTER_HORIZONTAL);
+                  box.setPadding(dp(18), dp(10), dp(18), dp(10));
                   box.setKeepScreenOn(true);
-                  box.setBackground(round(0xFF141821, 24));
+                  box.addView(new Ui.Live(app), dp(100), dp(30));
+                  FrameLayout halo = new FrameLayout(app);
+                  halo.setBackground(new Ui.Halo());
+                  ImageView img = new ImageView(app);
+                  halo.addView(img, new FrameLayout.LayoutParams(dp(104), dp(104), Gravity.CENTER));
+                  box.addView(halo, -1, dp(128));
+                  logo(img, playing);
                   TextView name = new TextView(app);
                   name.setText(playing.name);
-                  name.setTextSize(22);
-                  name.setTypeface(font(app));
+                  name.setTextSize(32);
+                  name.setTypeface(font(app), Typeface.BOLD);
                   name.setTextColor(Color.WHITE);
                   name.setGravity(Gravity.CENTER);
-                  name.setPadding(0, dp(4), 0, dp(10));
                   box.addView(name);
-                  ImageView img = new ImageView(app);
-                  box.addView(img, -1, dp(72));
-                  logo(img, playing);
                   TextView state = new TextView(app);
                   state.setGravity(Gravity.CENTER);
-                  state.setTextColor(0xFFFFC94D);
-                  state.setPadding(0, dp(8), 0, dp(8));
+                  state.setTextColor(0xFFCBD5E1);
+                  state.setPadding(0, dp(2), 0, dp(6));
                   state.setText(status);
                   state.setTypeface(font(app));
                   stateView = state;
                   box.addView(state);
-
-                  // The last 15 seconds of real sound; a red line means nothing arrived.
-                  box.addView(new Scope(app, d0), -1, dp(90));
+                  box.addView(new Scope(app, d0), -1, dp(80));
 
                   LinearLayout a = row(box);
-                  button(a, "-10 ث", () -> { d0.shift(10); state.setText(label()); });
-                  Button pause = button(a, d0.paused ? "تشغيل" : "إيقاف مؤقت", () -> { });
-                  pause.setOnClickListener(v -> {
-                      d0.paused = !d0.paused;
-                      pause.setText(d0.paused ? "تشغيل" : "إيقاف مؤقت");
-                      state.setText(label());
-                  });
-                  button(a, "+10 ث", () -> { d0.shift(-10); state.setText(label()); });
-                  LinearLayout b = row(box);
-                  button(b, "أخّر 0.5", () -> { d0.shift(0.5); state.setText(label()); });
-                  button(b, "مباشر", () -> { d0.set(0); state.setText(label()); });
-                  button(b, "قدّم 0.5", () -> { d0.shift(-0.5); state.setText(label()); });
-                  FrameLayout slot = new FrameLayout(app);
-                  ImageView finger = new ImageView(app);
-                  finger.setImageResource(R.drawable.i_finger);
-                  finger.setPadding(dp(16), dp(16), dp(16), dp(16));
-                  GradientDrawable halo = round(0xFF1D222D, 48);
-                  halo.setStroke(dp(2), 0xFFFFC94D);
-                  finger.setBackground(halo);
-                  finger.setContentDescription("مزامنة");
+                  button(a, "-15 ث", () -> { d0.shift(15); say(label()); });
+                  pauseButton = button(a, d0.paused ? "تشغيل" : "إيقاف مؤقت", AudioPlayer::toggle);
+                  button(a, "+15 ث", () -> { d0.shift(-15); say(label()); });
+                  button(a, "مباشر", () -> { d0.set(0); say(label()); });
+
                   Waves waves = new Waves(app);
                   waves.setVisibility(View.GONE);
-                  slot.addView(finger, new FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER));
-                  slot.addView(waves, new FrameLayout.LayoutParams(-1, -1));
-                  LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(100));
-                  sp.setMargins(0, dp(8), 0, 0);
-                  box.addView(slot, sp);
-                  finger.setOnClickListener(v -> sync(state, finger, waves));
-                  TextView hint = new TextView(app);
-                  hint.setText("اضغط البصمة للمزامنة");
-                  hint.setTypeface(font(app));
-                  hint.setTextColor(0xFF9AA3B2);
-                  hint.setGravity(Gravity.CENTER);
-                  box.addView(hint);
-                  button(row(box), "خيارات المشغّل العائم", this::options);
+                  LinearLayout b = row(box);
+                  button(b, "-0.5", () -> { d0.shift(0.5); say(label()); });
+                  final Button[] match = new Button[1];
+                  match[0] = button(b, "مزامنة", () -> sync(state, match[0], waves));
+                  button(b, "+0.5", () -> { d0.shift(-0.5); say(label()); });
+                  box.addView(waves, -1, dp(36));
 
-                  LinearLayout last = row(box);
-                  button(last, "المشغّل العائم", () -> {
+                  LinearLayout c = row(box);
+                  button(c, "المشغّل العائم", () -> {
                       if (overlayAllowed()) app.moveTaskToBack(true);
                       else try {
                           app.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -1196,8 +1319,9 @@ jobs:
                           Toast.makeText(app, "هالشاشة ما تدعم المشغّل العائم", Toast.LENGTH_LONG).show();
                       }
                   });
-                  button(last, "إطفاء", AudioPlayer::stop);
-                  box.setBackground(round(0xFF151A23, 18));
+                  button(c, "خياراته", this::options);
+                  button(c, "إطفاء", AudioPlayer::stop);
+
                   ScrollView scroll = new ScrollView(app);
                   scroll.setFillViewport(true);
                   scroll.addView(box);
@@ -1611,21 +1735,25 @@ jobs:
                   protected void onDraw(Canvas c) {
                       long now = android.os.SystemClock.uptimeMillis();
                       if (last == 0 || now - last > BARS * 50) last = now - 50;
+                      if (d.paused) last = now;
                       while (now - last >= 50) {
                           tick();
                           last += 50;
                       }
                       float w = getWidth(), h = getHeight(), one = getResources().getDisplayMetrics().density;
                       float mid = h / 2, step = w / BARS;
-                      p.setColor(0xFF0B0D12);
+                      p.setColor(0x33000000);
                       c.drawRoundRect(new RectF(0, 0, w, h), 12 * one, 12 * one, p);
-                      p.setColor(0xFFFF4D57);
+                      p.setColor((Ui.accent & 0x00FFFFFF) | 0x55000000);
                       c.drawRect(0, mid - one / 2, w, mid + one / 2, p);
-                      p.setColor(0xFF8FA3BF);
+                      p.setShader(new LinearGradient(0, 0, w, 0, (Ui.accent & 0x00FFFFFF) | 0x55000000,
+                              Ui.accent, Shader.TileMode.CLAMP));
+                      if (d.paused) p.setAlpha(90);
                       for (int i = 0; i < BARS; i++) {
                           float v = shown[(head + i) % BARS];
                           if (v > 0) c.drawRect(i * step, mid - v * h * 0.3f, i * step + step * 0.7f, mid + v * h * 0.3f, p);
                       }
+                      p.setShader(null);
                       // where we are listening: further left means more delay
                       float x = (float) Math.max(3 * one, Math.min(w - 3 * one, w * (1 - d.seconds() / 15)));
                       p.setColor(Color.WHITE);
