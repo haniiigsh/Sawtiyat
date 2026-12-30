@@ -1980,7 +1980,7 @@ jobs:
 
               static double match(float[] mic, float[] stream) {
                   double[] m = flatten(mic), s = flatten(stream);
-                            int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
+                                    int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
                   if (lags <= 0) return -1;
                   double[] score = new double[lags];
                   int best = 0;
@@ -2052,3 +2052,162 @@ jobs:
                           empty = 0;
                       } else if (++empty < 8) v = previous;
                       shown[head] = v;
+                      head = (head + 1) % BARS;
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas c) {
+                      long now = android.os.SystemClock.uptimeMillis();
+                      if (last == 0 || now - last > BARS * 50) last = now - 50;
+                      if (d.paused) last = now;
+                      while (now - last >= 50) {
+                          tick();
+                          last += 50;
+                      }
+                      float w = getWidth(), h = getHeight(), one = getResources().getDisplayMetrics().density;
+                      float mid = h / 2, step = w / BARS;
+                      p.setColor(0x33000000);
+                      c.drawRoundRect(new RectF(0, 0, w, h), 12 * one, 12 * one, p);
+                      p.setColor((Ui.accent & 0x00FFFFFF) | 0x55000000);
+                      c.drawRect(0, mid - one / 2, w, mid + one / 2, p);
+                      p.setShader(new LinearGradient(0, 0, w, 0, (Ui.accent & 0x00FFFFFF) | 0x55000000,
+                              Ui.accent, Shader.TileMode.CLAMP));
+                      if (d.paused) p.setAlpha(90);
+                      float bw = (w - 20 * one) / 90;
+                      for (int i = 0; i < 90; i++) {
+                          float v = 0;
+                          for (int k = i * BARS / 90; k < (i + 1) * BARS / 90; k++) v = Math.max(v, shown[(head + k) % BARS]);
+                          v = Math.max(v, 0.05f);
+                          float left = 10 * one + i * bw;
+                          c.drawRect(left, mid - v * h * 0.4f, left + bw * 0.7f, mid + v * h * 0.4f, p);
+                      }
+                      p.setShader(null);
+                      // a white line appears only when playing behind live
+                      if (d.seconds() > 0.1) {
+                          float x = (float) Math.max(10 * one, w * (1 - d.seconds() / 15));
+                          p.setColor(Color.WHITE);
+                          c.drawRect(x - one, h * 0.15f, x + one, h * 0.85f, p);
+                      }
+                      postInvalidateDelayed(50);
+                  }
+              }
+              // Keeps the last two minutes of sound, so it can be played back late.
+              private static final class Delay extends BaseAudioProcessor {
+                  volatile boolean paused, muted;
+                  private short[] ring = new short[0];
+                  private long written, lag;
+                  private int rate, channels, count;
+                  private double sum;
+                  private final float[] env = new float[FRAMES];
+                  private long envCount;
+
+                  @Override
+                  protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat in)
+                          throws AudioProcessor.UnhandledAudioFormatException {
+                      if (in.encoding != C.ENCODING_PCM_16BIT) throw new AudioProcessor.UnhandledAudioFormatException(in);
+                      if (in.sampleRate != rate || in.channelCount != channels) {
+                          synchronized (this) {
+                              rate = in.sampleRate;
+                              channels = in.channelCount;
+                              ring = new short[rate * channels * (MAX_DELAY + 1)];
+                              written = 0;
+                              envCount = 0;
+                          }
+                      }
+                      return in;
+                  }
+
+                  @Override
+                  public void queueInput(ByteBuffer in) {
+                      int n = in.remaining() / 2;
+                      ByteBuffer out = replaceOutputBuffer(n * 2);
+                      synchronized (this) {
+                          if (paused) lag = Math.min(lag + n, (long) rate * channels * MAX_DELAY);
+                          int step = rate / 20 * channels;
+                          for (int i = 0; i < n; i++) {
+                              short s = in.getShort();
+                              ring[(int) (written % ring.length)] = s;
+                              long at = written - lag;
+                              out.putShort(paused || muted || at < 0 ? 0 : ring[(int) (at % ring.length)]);
+                              written++;
+                              sum += (double) s * s;
+                              if (++count >= step) {
+                                  env[(int) (envCount++ % FRAMES)] = (float) Math.log(1 + sum / count);
+                                  sum = 0;
+                                  count = 0;
+                              }
+                          }
+                      }
+                      out.flip();
+                  }
+
+                  synchronized void set(double seconds) {
+                      double s = Math.max(0, Math.min(MAX_DELAY, seconds));
+                      lag = (long) (s * rate) * channels;
+                  }
+
+                  synchronized double seconds() {
+                      return rate == 0 ? 0 : (double) lag / channels / rate;
+                  }
+
+                  void shift(double by) { set(seconds() + by); }
+
+                  synchronized long frames() { return envCount; }
+
+                  synchronized float level(long i) { return env[(int) (i % FRAMES)]; }
+
+                  synchronized float[] history() {
+                      int n = (int) Math.min(envCount, FRAMES);
+                      float[] out = new float[n];
+                      for (int i = 0; i < n; i++) out[i] = env[(int) ((envCount - n + i) % FRAMES)];
+                      return out;
+                  }
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/my/sawtiyat/PlayService.java <<'EOF'
+          package com.my.sawtiyat;
+
+          import android.app.*;
+          import android.content.Intent;
+          import android.content.pm.ServiceInfo;
+          import android.os.Build;
+          import android.os.IBinder;
+
+          // Keeps the sound alive while the app is in the background.
+          public class PlayService extends Service {
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  if (intent != null && "stop".equals(intent.getAction())) {
+                      AudioPlayer.stop();
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      getSystemService(NotificationManager.class).createNotificationChannel(
+                              new NotificationChannel("audio", "الصوتية", NotificationManager.IMPORTANCE_LOW));
+                      b = new Notification.Builder(this, "audio");
+                  } else b = new Notification.Builder(this);
+                  PendingIntent show = PendingIntent.getActivity(this, 0,
+                          new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                  PendingIntent off = PendingIntent.getService(this, 1,
+                          new Intent(this, PlayService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+                  String name = intent == null ? "" : intent.getStringExtra("name");
+                  Notification n = b.setSmallIcon(R.drawable.i_audio).setContentTitle(name)
+                          .setContentText("الصوتية تشتغل").setContentIntent(show)
+                          .addAction(R.drawable.i_exit, "إطفاء", off).setOngoing(true).build();
+                  if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                  else startForeground(1, n);
+                  return START_NOT_STICKY;
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
+          }
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sawtiyat
+          path: app/build/outputs/apk/debug/Sawtiyat-debug.apk
