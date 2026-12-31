@@ -47,8 +47,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 8
-                  versionName '2.2'
+                  versionCode 10
+                  versionName '2.4'
                   multiDexEnabled true
               }
           }
@@ -900,7 +900,9 @@ jobs:
                       show(tab);
                   } else if (c.equals("up") || c.equals("down"))
                       ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).adjustStreamVolume(
-                              android.media.AudioManager.STREAM_MUSIC,
+                              getApplicationInfo().targetSdkVersion <= 22
+                                      ? android.media.AudioManager.STREAM_ALARM
+                                      : android.media.AudioManager.STREAM_MUSIC,
                               c.equals("up") ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER,
                               android.media.AudioManager.FLAG_SHOW_UI);
               }
@@ -1454,6 +1456,13 @@ jobs:
                           .setLoadControl(load.build())
                           .build();
 
+                  // Old TV build: play on the alarm stream, which some TVs keep audible on HDMI.
+                  if (app.getApplicationInfo().targetSdkVersion <= 22)
+                      player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                              .setUsage(C.USAGE_ALARM)
+                              .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                              .build(), false);
+
                   final ExoPlayer current = player;
                   final boolean[] retried = {false}, started = {false}, waiting = {false};
                   final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1763,6 +1772,28 @@ jobs:
                   clear.setProgress(saved - 30);
                   box.addView(clear);
 
+                  final TextView t4 = new TextView(app);
+                  t4.setPadding(0, dp(12), 0, 0);
+                  box.addView(t4);
+                  final SeekBar size = new SeekBar(app);
+                  size.setMax(10);
+                  size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar bar, int v, boolean user) {
+                          t4.setText("حجم المشغّل: " + (v * 10 + 50) + "%");
+                      }
+
+                      @Override
+                      public void onStartTrackingTouch(SeekBar bar) { }
+
+                      @Override
+                      public void onStopTrackingTouch(SeekBar bar) { }
+                  });
+                  int big = look().getInt("size", 100);
+                  t4.setText("حجم المشغّل: " + big + "%");
+                  size.setProgress((big - 50) / 10);
+                  box.addView(size);
+
                   ScrollView scroll = new ScrollView(app);
                   scroll.addView(box);
                   new AlertDialog.Builder(app).setTitle("خيارات المشغّل العائم").setView(scroll)
@@ -1770,7 +1801,8 @@ jobs:
                           .setPositiveButton("حفظ", (d, w) -> {
                               android.content.SharedPreferences.Editor e = look().edit()
                                       .putInt("shape", shapes.getCheckedRadioButtonId() - 1)
-                                      .putInt("alpha", clear.getProgress() + 30);
+                                      .putInt("alpha", clear.getProgress() + 30)
+                                      .putInt("size", size.getProgress() * 10 + 50);
                               int at = place.getSelectedItemPosition() - 1;
                               if (at >= 0) e.putFloat("fx", (at % 3) / 2f).putFloat("fy", (at / 3) / 2f);
                               e.apply();
@@ -1808,7 +1840,8 @@ jobs:
 
               private static void addBubble() {
                   final Delay d = delay;
-                  final float one = ctx.getResources().getDisplayMetrics().density;
+                  final float k = look().getInt("size", 100) / 100f;
+                  final float one = ctx.getResources().getDisplayMetrics().density * k;
                   final WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
                   final int shape = look().getInt("shape", 0); // 0 rectangle, 1 square, 2 circle
                   final LinearLayout box = new LinearLayout(ctx);
@@ -1825,7 +1858,7 @@ jobs:
                   box.setBackground(back);
 
                   TextView name = chip(playing.name);
-                  name.setTextSize(shape == 0 ? 13 : 11);
+                  name.setTextSize((shape == 0 ? 13 : 11) * k);
                   name.setMinHeight(0);
                   name.setSingleLine(true);
                   name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1836,6 +1869,13 @@ jobs:
                   });
                   TextView close = chip("✕");
                   close.setOnClickListener(v -> stop());
+                  for (TextView t : new TextView[]{pause, close}) {
+                      t.setTextSize(16 * k);
+                      t.setMinWidth((int) (40 * one));
+                      t.setMinimumWidth((int) (40 * one));
+                      t.setMinHeight((int) (36 * one));
+                      t.setMinimumHeight((int) (36 * one));
+                  }
                   LinearLayout top = new LinearLayout(ctx);
                   top.setGravity(Gravity.CENTER);
                   final int width, height;
@@ -1937,7 +1977,7 @@ jobs:
                           for (int f = 0; f < LISTEN && listening; f++) {
                               int got = 0;
                               while (got < buf.length) {
-                                  int n = rec.read(buf, got, buf.length - got);
+                                       int n = rec.read(buf, got, buf.length - got);
                                   if (n <= 0) throw new IOException("mic");
                                   got += n;
                               }
@@ -1980,7 +2020,7 @@ jobs:
 
               static double match(float[] mic, float[] stream) {
                   double[] m = flatten(mic), s = flatten(stream);
-             int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
+                                    int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
                   if (lags <= 0) return -1;
                   double[] score = new double[lags];
                   int best = 0;
@@ -2219,4 +2259,3 @@ jobs:
         with:
           name: Sawtiyat-TV
           path: app/build/outputs/apk/debug/Sawtiyat-debug.apk
-    
