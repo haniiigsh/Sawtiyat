@@ -47,8 +47,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 11
-                  versionName '2.5'
+                  versionCode 12
+                  versionName '2.6'
                   multiDexEnabled true
               }
           }
@@ -1794,23 +1794,6 @@ jobs:
                   size.setProgress((big - 50) / 10);
                   box.addView(size);
 
-                  TextView t5 = new TextView(app);
-                  t5.setText("موقع المشغّل");
-                  t5.setPadding(0, dp(12), 0, 0);
-                  box.addView(t5);
-                  String[] names = {"مثل ما هو", "أعلى اليمين", "أعلى اليسار",
-                          "أسفل اليمين", "أسفل اليسار", "أعلى الوسط", "أسفل الوسط"};
-                  final float[][] spots = {null, {1, 0}, {0, 0}, {1, 1}, {0, 1}, {0.5f, 0}, {0.5f, 1}};
-                  final RadioGroup places = new RadioGroup(app);
-                  for (int i = 0; i < names.length; i++) {
-                      RadioButton r = new RadioButton(app);
-                      r.setId(i + 1);
-                      r.setText(names[i]);
-                      places.addView(r);
-                  }
-                  places.check(1);
-                  box.addView(places);
-
                   ScrollView scroll = new ScrollView(app);
                   scroll.addView(box);
                   new AlertDialog.Builder(app).setTitle("خيارات المشغّل العائم").setView(scroll)
@@ -1820,9 +1803,6 @@ jobs:
                                       .putInt("shape", shapes.getCheckedRadioButtonId() - 1)
                                       .putInt("alpha", clear.getProgress() + 30)
                                       .putInt("size", size.getProgress() * 10 + 50);
-                              int p = places.getCheckedRadioButtonId() - 1;
-                              if (p > 0 && p < spots.length)
-                                  e.putFloat("fx", spots[p][0]).putFloat("fy", spots[p][1]);
                               int at = place.getSelectedItemPosition() - 1;
                               if (at >= 0) e.putFloat("fx", (at % 3) / 2f).putFloat("fy", (at / 3) / 2f);
                               e.apply();
@@ -1981,7 +1961,7 @@ jobs:
                                   message = "الصوتية ما دا تشتغل، تأكد منها وأعد المحاولة";
                                   throw new IOException("no audio");
                               }
-                             long left = (LISTEN + 100 - d.frames()) / 20 + 1;
+                              long left = (LISTEN + 100 - d.frames()) / 20 + 1;
                               app.runOnUiThread(() -> state.setText("أجمع صوت من الصوتية... " + left));
                               Thread.sleep(1000);
                           }
@@ -1997,7 +1977,7 @@ jobs:
                           for (int f = 0; f < LISTEN && listening; f++) {
                               int got = 0;
                               while (got < buf.length) {
-                                  int n = rec.read(buf, got, buf.length - got);
+                                       int n = rec.read(buf, got, buf.length - got);
                                   if (n <= 0) throw new IOException("mic");
                                   got += n;
                               }
