@@ -1981,7 +1981,7 @@ jobs:
                                   message = "الصوتية ما دا تشتغل، تأكد منها وأعد المحاولة";
                                   throw new IOException("no audio");
                               }
-                                                      long left = (LISTEN + 100 - d.frames()) / 20 + 1;
+                             long left = (LISTEN + 100 - d.frames()) / 20 + 1;
                               app.runOnUiThread(() -> state.setText("أجمع صوت من الصوتية... " + left));
                               Thread.sleep(1000);
                           }
