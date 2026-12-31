@@ -1980,7 +1980,7 @@ jobs:
 
               static double match(float[] mic, float[] stream) {
                   double[] m = flatten(mic), s = flatten(stream);
-                                    int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
+             int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
                   if (lags <= 0) return -1;
                   double[] score = new double[lags];
                   int best = 0;
@@ -2211,3 +2211,12 @@ jobs:
         with:
           name: Sawtiyat
           path: app/build/outputs/apk/debug/Sawtiyat-debug.apk
+      # نسخة خاصة للشاشات القديمة (أندرويد 4.4 - 5.1)
+      - run: |
+          sed -i 's/targetSdk 35/targetSdk 22/' app/build.gradle
+          gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sawtiyat-TV
+          path: app/build/outputs/apk/debug/Sawtiyat-debug.apk
+    
