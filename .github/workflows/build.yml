@@ -47,8 +47,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 14
-                  versionName '2.8'
+                  versionCode 15
+                  versionName '2.9'
                   multiDexEnabled true
               }
           }
@@ -643,6 +643,8 @@ jobs:
                   tabs[0] = button(bar, "أنيس FM", () -> show(0));
                   tabs[1] = button(bar, "فوكس FM", () -> show(1));
                                     tabs[2] = button(bar, "الإعدادات", this::settings);
+                  button(bar, "📺 HDMI", () -> startActivity(
+                          new android.content.Intent(this, HdmiActivity.class)));
                   Remote.screen = this;
 
                   LinearLayout content = new LinearLayout(this);
@@ -1974,9 +1976,9 @@ jobs:
                           rec.startRecording();
                           float[] mic = new float[LISTEN];
                           short[] buf = new short[RATE / 20];
-                          for (int f = 0; f < LISTEN && listening; f++) {
+                                                   for (int f = 0; f < LISTEN && listening; f++) {
                               int got = 0;
-                                                        while (got < buf.length) {
+                              while (got < buf.length) {
                                   int n = rec.read(buf, got, buf.length - got);
                                   if (n <= 0) throw new IOException("mic");
                                   got += n;
