@@ -47,8 +47,8 @@ jobs:
                   applicationId 'com.my.sawtiyat'
                   minSdk 19
                   targetSdk 35
-                  versionCode 15
-                  versionName '2.9'
+                  versionCode 17
+                  versionName '3.1'
                   multiDexEnabled true
               }
           }
@@ -911,7 +911,9 @@ jobs:
                       show(tab);
                   } else if (c.equals("up") || c.equals("down"))
                       ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).adjustStreamVolume(
-                              android.media.AudioManager.STREAM_MUSIC,
+                              getApplicationInfo().targetSdkVersion <= 22
+                                      ? android.media.AudioManager.STREAM_RING
+                                      : android.media.AudioManager.STREAM_MUSIC,
                               c.equals("up") ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER,
                               android.media.AudioManager.FLAG_SHOW_UI);
               }
@@ -1465,6 +1467,13 @@ jobs:
                           .setLoadControl(load.build())
                           .build();
 
+                  // Test: old TV build plays on the ring stream.
+                  if (app.getApplicationInfo().targetSdkVersion <= 22)
+                      player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                              .setUsage(C.USAGE_NOTIFICATION_RINGTONE)
+                              .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                              .build(), false);
+
                   final ExoPlayer current = player;
                   final boolean[] retried = {false}, started = {false}, waiting = {false};
                   final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1819,7 +1828,7 @@ jobs:
 
               private static void update() {
                   if (player == null || !overlayAllowed() || (front && open != null)) removeBubble();
-                  else if (bubble == null) addBubble();
+                  // test build: the floating player is turned off
               }
 
               private static void removeBubble() {
@@ -1968,7 +1977,7 @@ jobs:
                               Thread.sleep(1000);
                           }
                           if (!listening) return;
-                          d.muted = true;
+                                                    d.muted = true;
                           app.runOnUiThread(() -> state.setText("دا أسمع صوت التلفزيون 20 ثانية..."));
                           int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                           rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -1976,7 +1985,7 @@ jobs:
                           rec.startRecording();
                           float[] mic = new float[LISTEN];
                           short[] buf = new short[RATE / 20];
-                                                   for (int f = 0; f < LISTEN && listening; f++) {
+                          for (int f = 0; f < LISTEN && listening; f++) {
                               int got = 0;
                               while (got < buf.length) {
                                   int n = rec.read(buf, got, buf.length - got);
